@@ -36,7 +36,7 @@ func main() {
 	// 'Mac' options tailor the application when running an macOS.
 	app := application.New(application.Options{
 		Name:        "Codeograph",
-		Description: "A demo of using raw HTML & CSS",
+		Description: "A developer productivity tools suite.",
 		Services: []application.Service{
 			application.NewService(&GreetService{}),
 		},
@@ -63,8 +63,17 @@ func main() {
 			Backdrop:                application.MacBackdropTranslucent,
 			TitleBar:                application.MacTitleBarHiddenInset,
 		},
-		BackgroundColour: application.NewRGB(6, 7, 15),
-		URL:              "/",
+		// Translucent window: the ice blue tint comes from the page's CSS
+		// (.bg in frontend/public/style.css), layered over the blurred desktop.
+		BackgroundType:   application.BackgroundTypeTranslucent,
+		BackgroundColour: application.NewRGBA(0, 0, 0, 0),
+		Windows: application.WindowsWindow{
+			BackdropType: application.Acrylic,
+		},
+		Linux: application.LinuxWindow{
+			WindowIsTranslucent: true,
+		},
+		URL: "/",
 	})
 
 	// Create a goroutine that emits an event containing the current time every second.

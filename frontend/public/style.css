@@ -1,15 +1,16 @@
 :root {
-    /* Neon-night design tokens. */
-    --ink: #06070f;            /* darkest base behind the image */
-    --text: #f4f6fb;
-    --muted: #9aa6c0;
-    --accent: #ff4d4d;         /* Wails red */
-    --accent-2: #ff2d72;       /* pink, used in gradients */
-    --glass: rgba(255, 255, 255, 0.05);
-    --glass-strong: rgba(255, 255, 255, 0.08);
-    --glass-border: rgba(255, 255, 255, 0.12);
+    /* Ice blue design tokens. The window is translucent: --egg is laid
+       over the blurred desktop, so everything sits on a light, airy tint. */
+    --egg: 214, 240, 248;      /* ice blue #D6F0F8, as r,g,b for rgba() */
+    --text: #142c34;           /* deep blue ink */
+    --muted: #42626c;
+    --accent: #17718c;         /* deep cerulean */
+    --accent-2: #0e4d71;
+    --glass: rgba(255, 255, 255, 0.32);
+    --glass-strong: rgba(255, 255, 255, 0.5);
+    --glass-border: rgba(255, 255, 255, 0.6);
     --radius: 11px;
-    --grad: linear-gradient(135deg, #ff5a4d 0%, #ff2d72 100%);
+    --grad: linear-gradient(135deg, #2787a5 0%, #0e4d71 100%);
 
     /* Golden-ratio spacing scale (φ ≈ 1.618), used for the vertical rhythm. */
     --s-1: 0.618rem;   /* φ⁻¹ */
@@ -20,7 +21,7 @@
 
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
         sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
-    color-scheme: dark;
+    color-scheme: light;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-text-size-adjust: 100%;
@@ -28,8 +29,9 @@
 
 * { box-sizing: border-box; }
 
+/* Transparent so the translucent native window shows through. */
 html {
-    background: var(--ink);
+    background: transparent;
 }
 html, body {
     margin: 0;
@@ -60,19 +62,16 @@ body {
 }
 
 /* ----- Background layer ----------------------------------------------------
-   A fixed, full-viewport layer rather than `background-attachment: fixed`
-   (which iOS WKWebView ignores / renders janky). A dark gradient is layered
-   over the photo so foreground text stays legible. On desktop the gradient is
-   weighted to the left, where the content sits. */
+   A fixed, full-viewport tint of ice blue. It is partly transparent,
+   so the window's native blur (macOS vibrancy, Windows acrylic) shows through.
+   Slightly stronger on the left, where the content sits, for legibility. */
 .bg {
     position: fixed;
     inset: 0;
     z-index: -1;
     background:
-        linear-gradient(90deg, rgba(6, 7, 15, 0.94) 0%, rgba(6, 7, 15, 0.78) 32%,
-            rgba(6, 7, 15, 0.42) 64%, rgba(6, 7, 15, 0.30) 100%),
-        linear-gradient(0deg, rgba(6, 7, 15, 0.70) 0%, rgba(6, 7, 15, 0.10) 45%),
-        url("/bg-desktop.jpg") center / cover no-repeat;
+        linear-gradient(90deg, rgba(var(--egg), 0.82) 0%, rgba(var(--egg), 0.70) 45%,
+            rgba(var(--egg), 0.57) 100%);
 }
 
 body {
@@ -116,7 +115,7 @@ body {
 }
 .brand-mark:hover, .brand-badge:hover {
     transform: translateY(-2px);
-    filter: drop-shadow(0 0 1em rgba(255, 77, 77, 0.45));
+    filter: drop-shadow(0 0 1em rgba(23, 113, 140, 0.45));
 }
 /* Logo heights sit on the golden scale (φ³ = 4.236rem). The Wails mark carries
    its wordmark, so the badge is one golden step smaller (φ³ ÷ √φ) to keep the
@@ -132,9 +131,9 @@ body {
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.02em;
-    color: #ff7a8f;
-    background: rgba(255, 45, 114, 0.14);
-    border: 1px solid rgba(255, 45, 114, 0.32);
+    color: var(--accent-2);
+    background: rgba(23, 113, 140, 0.14);
+    border: 1px solid rgba(23, 113, 140, 0.32);
     border-radius: 999px;
 }
 
@@ -198,7 +197,7 @@ body {
     backdrop-filter: blur(12px);
     transition: border-color 0.2s ease;
 }
-.input-box:focus-within { border-color: rgba(255, 77, 77, 0.55); }
+.input-box:focus-within { border-color: rgba(23, 113, 140, 0.6); }
 
 .input-icon {
     width: 23px;
@@ -218,7 +217,7 @@ input[type="text"] {
     padding: 5px 2px;
     outline: none;
 }
-.input::placeholder { color: rgba(154, 166, 192, 0.7); }
+.input::placeholder { color: rgba(66, 98, 108, 0.7); }
 
 .btn {
     flex: 0 0 auto;
@@ -233,11 +232,11 @@ input[type="text"] {
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
-    box-shadow: 0 6px 18px rgba(255, 45, 114, 0.35);
+    box-shadow: 0 6px 18px rgba(14, 77, 113, 0.3);
     transition: transform 0.1s ease, box-shadow 0.2s ease, opacity 0.2s ease;
 }
 .btn svg { width: 17px; height: 17px; }
-.btn:hover { box-shadow: 0 8px 24px rgba(255, 45, 114, 0.5); }
+.btn:hover { box-shadow: 0 8px 24px rgba(14, 77, 113, 0.45); }
 .btn:active { transform: scale(0.97); }
 
 /* ----- Toast (the reply from Go) ------------------------------------------- */
@@ -257,12 +256,12 @@ input[type="text"] {
     gap: 3px;
     max-width: min(86vw, 420px);
     padding: 11px 16px;
-    background: rgba(13, 17, 28, 0.72);
+    background: rgba(255, 255, 255, 0.72);
     border: 1px solid var(--glass-border);
     border-radius: 14px;
     -webkit-backdrop-filter: blur(16px);
     backdrop-filter: blur(16px);
-    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 16px 44px rgba(20, 44, 52, 0.18);
     color: var(--text);
     font-size: 15px;
     line-height: 1.45;
@@ -291,7 +290,7 @@ input[type="text"] {
     width: 100%;
     height: 0;
     border: none;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid rgba(20, 44, 52, 0.14);
     margin: 0;
 }
 .footer {
@@ -343,10 +342,7 @@ input[type="text"] {
 /* ----- Mobile -------------------------------------------------------------- */
 @media (max-width: 640px) {
     .bg {
-        background:
-            linear-gradient(0deg, rgba(6, 7, 15, 0.92) 0%, rgba(6, 7, 15, 0.55) 40%,
-                rgba(6, 7, 15, 0.45) 100%),
-            url("/bg-mobile.jpg") center / cover no-repeat;
+        background: rgba(var(--egg), 0.75);
     }
     .container { align-items: center; text-align: center; margin: 0 auto; }
     /* Stack the title onto two lines ("Wails +" / "Javascript") like the target. */

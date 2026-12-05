@@ -8,16 +8,16 @@
     !define INFO_PROJECTNAME "codeograph"
 !endif
 !ifndef INFO_COMPANYNAME
-    !define INFO_COMPANYNAME "Codeograph"
+    !define INFO_COMPANYNAME "Gecko Inc."
 !endif
 !ifndef INFO_PRODUCTNAME
     !define INFO_PRODUCTNAME "Codeograph"
 !endif
 !ifndef INFO_PRODUCTVERSION
-    !define INFO_PRODUCTVERSION "0.1.0"
+    !define INFO_PRODUCTVERSION "0.0.1"
 !endif
 !ifndef INFO_COPYRIGHT
-    !define INFO_COPYRIGHT "© 2026 Codeograph"
+    !define INFO_COPYRIGHT "© 2026 Gecko Inc."
 !endif
 !ifndef PRODUCT_EXECUTABLE
     !define PRODUCT_EXECUTABLE "${INFO_PROJECTNAME}.exe"

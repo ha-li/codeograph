@@ -8,15 +8,15 @@
   IgnorableNamespaces="uap3">
   
   <Identity 
-    Name="com.hali.codeograph"
-    Publisher="CN=Codeograph"
+    Name="com.gecko.codeograph"
+    Publisher="CN=Gecko Inc."
     Version="0.1.0.0" 
     ProcessorArchitecture="arm64" />
   
   <Properties>
     <DisplayName>Codeograph</DisplayName>
-    <PublisherDisplayName>Codeograph</PublisherDisplayName>
-    <Description>Developer productivity tooling</Description>
+    <PublisherDisplayName>Gecko Inc.</PublisherDisplayName>
+    <Description>A developer productivity tools suite.</Description>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   
@@ -29,10 +29,10 @@
   </Resources>
   
   <Applications>
-    <Application Id="com.hali.codeograph" Executable="codeograph" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="com.gecko.codeograph" Executable="codeograph" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="Codeograph"
-        Description="Developer productivity tooling"
+        Description="A developer productivity tools suite."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
