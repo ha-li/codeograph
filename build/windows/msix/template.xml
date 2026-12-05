@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MsixPackagingToolTemplate
+    xmlns="http://schemas.microsoft.com/msix/packaging/msixpackagingtool/template/2022">
+    <Settings
+        AllowTelemetry="false"
+        ApplyACLsToPackageFiles="true"
+        GenerateCommandLineFile="true"
+        AllowPromptForPassword="false">
+    </Settings>
+    <Installer
+        Path="codeograph"
+        Arguments=""
+        InstallLocation="C:\Program Files\Codeograph\Codeograph">
+    </Installer>
+    <PackageInformation
+        PackageName="Codeograph"
+        PackageDisplayName="Codeograph"
+        PublisherName="CN=Codeograph"
+        PublisherDisplayName="Codeograph"
+        Version="0.1.0.0"
+        PackageDescription="Developer productivity tooling">
+        <Capabilities>
+            <Capability Name="runFullTrust" />
+            
+        </Capabilities>
+        <Applications>
+            <Application
+                Id="com.hali.codeograph"
+                Description="Developer productivity tooling"
+                DisplayName="Codeograph"
+                ExecutableName="codeograph"
+                EntryPoint="Windows.FullTrustApplication">
+                
+            </Application>
+        </Applications>
+        <Resources>
+            <Resource Language="en-us" />
+        </Resources>
+        <Dependencies>
+            <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
+        </Dependencies>
+        <Properties>
+            <Framework>false</Framework>
+            <DisplayName>Codeograph</DisplayName>
+            <PublisherDisplayName>Codeograph</PublisherDisplayName>
+            <Description>Developer productivity tooling</Description>
+            <Logo>Assets\AppIcon.png</Logo>
+        </Properties>
+    </PackageInformation>
+    <SaveLocation PackagePath="codeograph.msix" />
+    <PackageIntegrity>
+        <CertificatePath></CertificatePath>
+    </PackageIntegrity>
+</MsixPackagingToolTemplate>
