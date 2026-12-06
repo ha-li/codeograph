@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/ha-li/codeograph/internal/importer"
 )
 
 func TestValidateURL(t *testing.T) {
@@ -54,20 +52,26 @@ func TestRepoName(t *testing.T) {
 		"git@host:../../etc":                "etc",
 	}
 	for in, want := range cases {
-		if got := repoName(in); got != want {
-			t.Errorf("repoName(%q) = %q, want %q", in, got, want)
+		if got := RepoName(in); got != want {
+			t.Errorf("RepoName(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
 
 func TestRedact(t *testing.T) {
-	if got := redact("https://user:tok@github.com/o/r.git"); strings.Contains(got, "tok") {
-		t.Errorf("redact leaked the token: %q", got)
+	if got, want := Redact("https://user:tok@github.com/o/r.git"), "https://***@github.com/o/r.git"; got != want {
+		t.Errorf("Redact = %q, want %q", got, want)
+	}
+	if got, want := Redact("ssh://git@github.com:22/o/r.git"), "ssh://***@github.com:22/o/r.git"; got != want {
+		t.Errorf("Redact = %q, want %q", got, want)
+	}
+	if got, want := Redact("https://github.com/o/r.git"), "https://github.com/o/r.git"; got != want {
+		t.Errorf("Redact changed a URL without credentials: %q", got)
 	}
 	if got := redactAll("fatal: unable to access 'https://tok@github.com/o/r/'"); strings.Contains(got, "tok") {
 		t.Errorf("redactAll leaked the token: %q", got)
 	}
-	if got := redact("git@github.com:o/r.git"); got != "git@github.com:o/r.git" {
+	if got := Redact("git@github.com:o/r.git"); got != "git@github.com:o/r.git" {
 		t.Errorf("redact changed an scp-style URL: %q", got)
 	}
 }
@@ -106,28 +110,29 @@ func newSourceRepo(t *testing.T) (src, marker string) {
 	return src, marker
 }
 
-func TestImportClonesAndLists(t *testing.T) {
+func TestCloneChecksOutAndRemoves(t *testing.T) {
 	src, _ := newSourceRepo(t)
-	c, err := NewClient(t.TempDir())
+	work := t.TempDir()
+	c, err := NewClient(work)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c.allowLocal = true
 
-	repo, err := c.Import(context.Background(), "file://"+src, CloneOptions{}, importer.Options{})
+	dir, err := c.Clone(context.Background(), "file://"+src, CloneOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(repo.Files) != 1 || repo.Files[0].Path != "main.go" {
-		t.Errorf("files = %+v, want only main.go", repo.Files)
+	if filepath.Dir(dir) != work || !strings.HasPrefix(filepath.Base(dir), filepath.Base(src)+"-") {
+		t.Errorf("clone folder = %q, want %s/%s-*", dir, work, filepath.Base(src))
 	}
-	if repo.Name != filepath.Base(src) {
-		t.Errorf("name = %q, want %q", repo.Name, filepath.Base(src))
+	if _, err := os.Stat(filepath.Join(dir, "main.go")); err != nil {
+		t.Errorf("main.go not checked out: %v", err)
 	}
-	if err := c.Remove(repo.Root); err != nil {
+	if err := c.Remove(dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(repo.Root); !os.IsNotExist(err) {
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("clone still on disk after Remove: %v", err)
 	}
 }
@@ -198,5 +203,25 @@ func TestRemoveRefusesOutsideWorkDir(t *testing.T) {
 	}
 	if _, err := os.Stat(other); err != nil {
 		t.Errorf("folder outside work dir was touched: %v", err)
+	}
+}
+
+func TestPrune(t *testing.T) {
+	work := t.TempDir()
+	c := &Client{workDir: work}
+	for _, name := range []string{"a-1", "b-2"} {
+		if err := os.MkdirAll(filepath.Join(work, name, "sub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(work)
+	if len(entries) != 0 {
+		t.Errorf("work folder not empty after Prune: %v", entries)
+	}
+	if _, err := os.Stat(work); err != nil {
+		t.Errorf("work folder itself was removed: %v", err)
 	}
 }

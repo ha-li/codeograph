@@ -1,5 +1,5 @@
-// Package git imports a repository by cloning it with the git command-line
-// tool.
+// Package git clones repositories with the git command-line tool. It is the
+// low-level client the importer package uses for URL imports.
 package git
 
 import (
@@ -15,17 +15,15 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"github.com/ha-li/codeograph/internal/importer"
-	"github.com/ha-li/codeograph/internal/importer/fs"
 )
 
 // Client clones repositories into a working folder.
 type Client struct {
 	gitPath string
 	workDir string
-	// allowLocal permits local paths and file:// URLs. Only tests set it:
-	// the app clones remote repositories, and imports local folders with fs.
+	// allowLocal permits local paths and file:// URLs. Only this package's
+	// tests set it: the app clones remote repositories, and imports local
+	// folders without git.
 	allowLocal bool
 }
 
@@ -68,7 +66,7 @@ func (c *Client) Clone(ctx context.Context, rawURL string, opts CloneOptions) (s
 		depth = 1
 	}
 
-	dest, err := os.MkdirTemp(c.workDir, repoName(rawURL)+"-")
+	dest, err := os.MkdirTemp(c.workDir, RepoName(rawURL)+"-")
 	if err != nil {
 		return "", fmt.Errorf("create clone folder: %w", err)
 	}
@@ -104,26 +102,9 @@ func (c *Client) Clone(ctx context.Context, rawURL string, opts CloneOptions) (s
 	if err := cmd.Run(); err != nil {
 		_ = os.RemoveAll(dest)
 		msg := strings.TrimSpace(stderr.String())
-		return "", fmt.Errorf("git clone %s: %w: %s", redact(rawURL), err, redactAll(msg))
+		return "", fmt.Errorf("git clone %s: %w: %s", Redact(rawURL), err, redactAll(msg))
 	}
 	return dest, nil
-}
-
-// Import clones rawURL and lists its files. The clone stays on disk at
-// Repo.Root; call Remove when done with it.
-func (c *Client) Import(ctx context.Context, rawURL string, clone CloneOptions, opts importer.Options) (*importer.Repo, error) {
-	dir, err := c.Clone(ctx, rawURL, clone)
-	if err != nil {
-		return nil, err
-	}
-	repo, err := fs.Import(ctx, dir, opts)
-	if err != nil {
-		_ = os.RemoveAll(dir)
-		return nil, err
-	}
-	repo.Name = repoName(rawURL)
-	repo.Source = redact(rawURL)
-	return repo, nil
 }
 
 // Remove deletes a clone made by this client. It refuses paths outside the
@@ -134,6 +115,22 @@ func (c *Client) Remove(dir string) error {
 		return fmt.Errorf("%q is not a clone in %q", dir, c.workDir)
 	}
 	return os.RemoveAll(dir)
+}
+
+// Prune deletes every clone in the work folder, such as those left by an
+// earlier run. The work folder itself stays.
+func (c *Client) Prune() error {
+	entries, err := os.ReadDir(c.workDir)
+	if err != nil {
+		return fmt.Errorf("read work folder: %w", err)
+	}
+	var errs []error
+	for _, e := range entries {
+		if err := c.Remove(filepath.Join(c.workDir, e.Name())); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // relPath returns target relative to base, after making both absolute.
@@ -158,7 +155,7 @@ func (c *Client) validateURL(rawURL string) error {
 		return errors.New("repository URL is empty")
 	}
 	if strings.HasPrefix(rawURL, "-") || strings.ContainsAny(rawURL, " \t\r\n") {
-		return fmt.Errorf("invalid repository URL %q", redact(rawURL))
+		return fmt.Errorf("invalid repository URL %q", Redact(rawURL))
 	}
 	if c.allowLocal {
 		return nil
@@ -168,15 +165,15 @@ func (c *Client) validateURL(rawURL string) error {
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return fmt.Errorf("invalid repository URL %q", redact(rawURL))
+		return fmt.Errorf("invalid repository URL %q", Redact(rawURL))
 	}
 	switch u.Scheme {
 	case "https", "ssh":
 	default:
-		return fmt.Errorf("unsupported repository URL %q: use https://, ssh:// or user@host:path", redact(rawURL))
+		return fmt.Errorf("unsupported repository URL %q: use https://, ssh:// or user@host:path", Redact(rawURL))
 	}
 	if u.Host == "" || strings.HasPrefix(u.Host, "-") {
-		return fmt.Errorf("repository URL %q has no host", redact(rawURL))
+		return fmt.Errorf("repository URL %q has no host", Redact(rawURL))
 	}
 	return nil
 }
@@ -184,9 +181,9 @@ func (c *Client) validateURL(rawURL string) error {
 // unsafeNamePattern matches runs of characters not safe in a folder name.
 const unsafeNamePattern = `[^A-Za-z0-9._-]+`
 
-// repoName derives a short, file-system-safe name from a clone URL:
+// RepoName derives a short, file-system-safe name from a clone URL:
 // "https://github.com/owner/repo.git" gives "repo".
-func repoName(rawURL string) string {
+func RepoName(rawURL string) string {
 	p := rawURL
 	if u, err := url.Parse(rawURL); err == nil && u.Scheme != "" {
 		p = u.Path
@@ -202,14 +199,16 @@ func repoName(rawURL string) string {
 	return name
 }
 
-// redact hides credentials embedded in a URL (https://token@host/...).
-func redact(rawURL string) string {
+// Redact hides credentials embedded in a URL (https://token@host/...).
+func Redact(rawURL string) string {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.User == nil || u.Scheme == "" {
 		return rawURL
 	}
-	u.User = url.User("***")
-	return u.String()
+	// Rebuild without the user info and put a plain placeholder in its
+	// place: url.User("***") would be escaped to %2A%2A%2A.
+	u.User = nil
+	return strings.Replace(u.String(), "://", "://***@", 1)
 }
 
 // urlCredsPattern matches the user-info part of URLs in free text.

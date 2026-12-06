@@ -1,4 +1,4 @@
-package fs
+package importer
 
 import (
 	"context"
@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
-
-	"github.com/ha-li/codeograph/internal/importer"
 )
 
 func write(t *testing.T, root, rel, body string) {
@@ -22,7 +20,7 @@ func write(t *testing.T, root, rel, body string) {
 	}
 }
 
-func paths(repo *importer.Repo) []string {
+func paths(repo *Repo) []string {
 	out := make([]string, len(repo.Files))
 	for i, f := range repo.Files {
 		out[i] = f.Path
@@ -30,7 +28,7 @@ func paths(repo *importer.Repo) []string {
 	return out
 }
 
-func TestImportListsFilesAndSkipsDirs(t *testing.T) {
+func TestScanListsFilesAndSkipsDirs(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "main.go", "package main")
 	write(t, root, "internal/a/a.go", "package a")
@@ -46,7 +44,7 @@ func TestImportListsFilesAndSkipsDirs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	repo, err := Import(context.Background(), root, importer.Options{})
+	repo, err := scan(context.Background(), root, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,12 +61,12 @@ func TestImportListsFilesAndSkipsDirs(t *testing.T) {
 	}
 }
 
-func TestImportCustomSkipDirs(t *testing.T) {
+func TestScanCustomSkipDirs(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "node_modules/x.js", "x")
 	write(t, root, "gen/out.go", "x")
 
-	repo, err := Import(context.Background(), root, importer.Options{SkipDirs: []string{"gen"}})
+	repo, err := scan(context.Background(), root, Options{SkipDirs: []string{"gen"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,34 +75,34 @@ func TestImportCustomSkipDirs(t *testing.T) {
 	}
 }
 
-func TestImportMaxFiles(t *testing.T) {
+func TestScanMaxFiles(t *testing.T) {
 	root := t.TempDir()
 	for _, n := range []string{"a", "b", "c"} {
 		write(t, root, n, n)
 	}
-	_, err := Import(context.Background(), root, importer.Options{MaxFiles: 2})
-	if !errors.Is(err, importer.ErrTooManyFiles) {
+	_, err := scan(context.Background(), root, Options{MaxFiles: 2})
+	if !errors.Is(err, ErrTooManyFiles) {
 		t.Fatalf("err = %v, want ErrTooManyFiles", err)
 	}
 }
 
-func TestImportRejectsFileAndMissing(t *testing.T) {
+func TestScanRejectsFileAndMissing(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "f.txt", "x")
-	if _, err := Import(context.Background(), filepath.Join(root, "f.txt"), importer.Options{}); err == nil {
+	if _, err := scan(context.Background(), filepath.Join(root, "f.txt"), Options{}); err == nil {
 		t.Error("importing a file: want error")
 	}
-	if _, err := Import(context.Background(), filepath.Join(root, "missing"), importer.Options{}); err == nil {
+	if _, err := scan(context.Background(), filepath.Join(root, "missing"), Options{}); err == nil {
 		t.Error("importing a missing folder: want error")
 	}
 }
 
-func TestImportCancelled(t *testing.T) {
+func TestScanCancelled(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "a.go", "x")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := Import(ctx, root, importer.Options{}); !errors.Is(err, context.Canceled) {
+	if _, err := scan(ctx, root, Options{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 }

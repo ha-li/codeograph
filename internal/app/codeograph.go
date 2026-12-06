@@ -2,7 +2,10 @@ package app
 
 import (
 	"io/fs"
+	"os"
+	"path/filepath"
 
+	"github.com/ha-li/codeograph/internal/importer/tile"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -16,12 +19,15 @@ type Codeograph struct {
 // frontend (frontend/dist).
 func New(assets fs.FS) *Codeograph {
 	c := &Codeograph{}
+	// No stage consumes imports yet; Extract will take them through onImport.
+	imports := tile.New(c.cacheDir(), c.chooseFolder, nil)
 
 	c.wails = application.New(application.Options{
 		Name:        c.Name(),
 		Description: c.Description(),
 		Services: []application.Service{
 			application.NewService(&AppTile{app: c}),
+			application.NewService(imports),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -33,6 +39,28 @@ func New(assets fs.FS) *Codeograph {
 
 	c.newMainWindow()
 	return c
+}
+
+// cacheDir is the app's folder for data it can recreate, such as clones:
+// a folder named after the app in the user's cache folder, which the OS may
+// clear. Each feature keeps its own subfolder inside it.
+func (c *Codeograph) cacheDir() string {
+	base, err := os.UserCacheDir()
+	if err != nil {
+		base = os.TempDir()
+	}
+	return filepath.Join(base, c.Name())
+}
+
+// chooseFolder opens the native folder picker. It returns "" if the user
+// cancels.
+func (c *Codeograph) chooseFolder() (string, error) {
+	return c.wails.Dialog.OpenFile().
+		SetTitle("Choose a repository folder").
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		CanCreateDirectories(false).
+		PromptForSingleSelection()
 }
 
 // newMainWindow opens the main window.

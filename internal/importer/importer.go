@@ -1,67 +1,96 @@
-// Package importer brings a repository into the app so it can be analysed.
+// Package importer brings a repository into the app so it can be analysed:
+// from a folder on disk, or by cloning a URL. Importer is the entry point.
 //
-// The code being imported is untrusted. Importers read its files but never
-// run them: no builds, no package installs, no git hooks.
-//
-// The subpackages hold the sources: fs imports a folder already on disk, and
-// git clones a remote repository and then imports the clone.
+// The code being imported is untrusted. The importer reads its files but
+// never runs them: no builds, no package installs, no git hooks.
 package importer
 
-import "errors"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
 
-// File is one file in an imported repository.
-type File struct {
-	// Path is relative to the repository root, with forward slashes.
-	Path string
-	Size int64
-}
-
-// Repo is the result of an import.
-type Repo struct {
-	// Name is a short display name, such as the folder or repository name.
-	Name string
-	// Root is the absolute path of the files on disk.
-	Root string
-	// Source is where the repository came from: a folder path or a clone URL.
-	Source string
-	// Files lists the regular files found, in lexical order.
-	Files []File
-}
-
-// DefaultMaxFiles caps how many files one import may list.
-const DefaultMaxFiles = 20000
-
-// DefaultSkipDirs returns the folder names never descended into by default:
-// version-control data, dependency caches and common build output. Each call
-// returns a new slice, so callers may change it.
-func DefaultSkipDirs() []string {
-	return []string{
-		".git", ".hg", ".svn",
-		"node_modules", "vendor", "bower_components",
-		".venv", "venv", "__pycache__",
-		"dist", "target", ".next", ".nuxt", ".gradle", ".idea",
-	}
-}
+	"github.com/ha-li/codeograph/internal/importer/git"
+)
 
 // ErrTooManyFiles is returned when a repository has more files than
 // Options.MaxFiles allows.
 var ErrTooManyFiles = errors.New("repository has too many files")
 
-// Options control what an import collects.
-type Options struct {
-	// MaxFiles caps the files listed; zero means DefaultMaxFiles.
-	MaxFiles int
-	// SkipDirs are folder names to skip; nil means DefaultSkipDirs().
-	SkipDirs []string
+// ErrGitUnavailable is returned by ImportURL when git is not installed.
+var ErrGitUnavailable = errors.New("importing from a URL needs git")
+
+// cloner is the part of git.Client the Importer uses. Tests replace it.
+type cloner interface {
+	Clone(ctx context.Context, rawURL string, opts git.CloneOptions) (string, error)
+	Remove(dir string) error
+	Prune() error
 }
 
-// WithDefaults returns o with its zero fields filled in.
-func (o Options) WithDefaults() Options {
-	if o.MaxFiles <= 0 {
-		o.MaxFiles = DefaultMaxFiles
+// Importer imports repositories. It holds only settings: each import
+// returns a Repo that the caller owns and closes.
+type Importer struct {
+	git    cloner
+	gitErr error // why git is unavailable, if it is
+	opts   Options
+}
+
+// New returns an Importer that clones into cloneDir, a folder it owns.
+// If git is not installed, folder imports still work and URL imports
+// return ErrGitUnavailable.
+func New(cloneDir string, opts Options) *Importer {
+	imp := &Importer{opts: opts.WithDefaults()}
+	client, err := git.NewClient(cloneDir)
+	if err != nil {
+		imp.gitErr = err
+	} else {
+		imp.git = client
 	}
-	if o.SkipDirs == nil {
-		o.SkipDirs = DefaultSkipDirs()
+	return imp
+}
+
+// ImportFolder imports the repository in a local folder. Closing the
+// returned Repo leaves the folder alone.
+func (imp *Importer) ImportFolder(ctx context.Context, folder string) (*Repo, error) {
+	if strings.TrimSpace(folder) == "" {
+		return nil, errors.New("no folder given")
 	}
-	return o
+	return scan(ctx, folder, imp.opts)
+}
+
+// ImportURL clones the repository at rawURL and imports the clone. Closing
+// the returned Repo deletes the clone.
+func (imp *Importer) ImportURL(ctx context.Context, rawURL string, opts CloneOptions) (*Repo, error) {
+	if imp.git == nil {
+		return nil, fmt.Errorf("%w: %v", ErrGitUnavailable, imp.gitErr)
+	}
+	if strings.TrimSpace(rawURL) == "" {
+		return nil, errors.New("no repository URL given")
+	}
+
+	dir, err := imp.git.Clone(ctx, rawURL, git.CloneOptions{Branch: opts.Branch})
+	if err != nil {
+		return nil, err
+	}
+	remove := func() error { return imp.git.Remove(dir) }
+
+	repo, err := scan(ctx, dir, imp.opts)
+	if err != nil {
+		_ = remove()
+		return nil, err
+	}
+	repo.Name = git.RepoName(rawURL)
+	repo.Source = git.Redact(rawURL)
+	repo.cleanup = remove
+	return repo, nil
+}
+
+// Prune deletes every clone in the clone folder, such as those left by an
+// earlier run. Only call it when no Repo from a URL import is open.
+func (imp *Importer) Prune() error {
+	if imp.git == nil {
+		return nil
+	}
+	return imp.git.Prune()
 }

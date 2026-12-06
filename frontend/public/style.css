@@ -53,7 +53,7 @@ body {
 #app, #root { display: contents; }
 
 /* Interactive elements: clickable (not draggable) and, for inputs, selectable. */
-.nav-item, .resizer {
+.nav-item, .resizer, .card {
     --wails-draggable: no-drag;
 }
 input[type="text"] {
@@ -193,6 +193,365 @@ body {
     overflow-y: auto;
     display: flex;
 }
+
+/* A top-aligned page that fills the main pane. */
+.page {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    padding-bottom: var(--s-3);
+}
+.page .page-title { margin: 0; }
+.page-text {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.card {
+    padding: var(--s-2);
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: 14px;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+}
+
+/* ----- Workflow diagram ----------------------------------------------------
+   A row of steps: an outlined icon and a name. Each step after the first
+   draws the arrow that leads into it from the previous step's node. */
+.workflow {
+    --node: 38px;                       /* node diameter */
+    --gap: 8px;                         /* space between a node and its arrow */
+    display: flex;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.workflow-step {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    justify-content: center;
+}
+/* Arrow shaft: from the previous node's right edge to this node's left edge. */
+.workflow-step + .workflow-step::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--node) / 2 - 0.75px);
+    left: calc(-50% + var(--node) / 2 + var(--gap));
+    right: calc(50% + var(--node) / 2 + var(--gap));
+    height: 1.5px;
+    background: rgba(23, 113, 140, 0.35);
+}
+/* Arrow head. */
+.workflow-step + .workflow-step::after {
+    content: "";
+    position: absolute;
+    top: calc(var(--node) / 2 - 4px);
+    right: calc(50% + var(--node) / 2 + var(--gap) - 1px);
+    border: 4px solid transparent;
+    border-left: 6px solid rgba(23, 113, 140, 0.5);
+    border-right: 0;
+}
+/* The hover/focus target: node plus name. */
+.workflow-target {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    font: inherit;
+    color: inherit;
+    outline: none;
+    cursor: pointer;
+}
+.workflow-target:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.workflow-node {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--node);
+    height: var(--node);
+    border-radius: 50%;
+    border: 1.5px solid rgba(23, 113, 140, 0.5);
+    color: var(--accent);
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.workflow-node svg { width: 18px; height: 18px; }
+.workflow-step:not(.is-active) .workflow-target:hover .workflow-node,
+.workflow-step:not(.is-active) .workflow-target:focus-visible .workflow-node {
+    background: rgba(255, 255, 255, 0.7);
+    border-color: var(--accent);
+}
+.workflow-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+    white-space: nowrap;
+}
+/* Selected stage: filled node, darker name. */
+.workflow-step.is-active .workflow-node {
+    background: var(--grad);
+    border-color: transparent;
+    color: #fff;
+}
+.workflow-step.is-active .workflow-label { color: var(--text); font-weight: 600; }
+/* Finished stage: a check badge on the node. */
+.workflow-node { position: relative; }
+.workflow-check {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #2e9e6b;
+    color: #fff;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.workflow-check svg { width: 10px; height: 10px; }
+/* Tooltip: above the step, shown on hover or keyboard focus. */
+.workflow-tip {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    z-index: 10;
+    width: max-content;
+    max-width: 200px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    background: rgba(20, 44, 52, 0.92);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.4;
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, 3px);   /* rises into place */
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.workflow-target:hover .workflow-tip,
+.workflow-target:focus-visible .workflow-tip {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+/* ----- Stage panel and import form ---------------------------------------- */
+.stage-panel[hidden] { display: none; }
+
+.import-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+}
+
+/* Two-way switch between URL and Folder. */
+.segmented {
+    align-self: flex-start;
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 8px;
+    background: rgba(20, 44, 52, 0.08);
+}
+.segment {
+    padding: 4px 14px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.segment.is-selected {
+    background: rgba(255, 255, 255, 0.9);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(20, 44, 52, 0.15);
+}
+.segment:disabled { cursor: default; }
+.segment:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.import-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px 12px;
+}
+.field {
+    flex: 1 1 260px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.field-narrow { flex: 0 1 150px; }
+.field-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.field-optional { font-weight: 400; }
+.text-input {
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid rgba(20, 44, 52, 0.18);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.75);
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+    -webkit-user-select: text;
+    user-select: text;
+}
+.text-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(23, 113, 140, 0.15); }
+.text-input:disabled { opacity: 0.6; }
+.text-input::placeholder { color: rgba(66, 98, 108, 0.6); }
+
+.folder-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.folder-path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    direction: rtl;                     /* keep the end of a long path visible */
+    text-align: left;
+    font-size: 13px;
+    color: var(--text);
+    -webkit-user-select: text;
+    user-select: text;
+}
+.folder-path.is-empty { direction: ltr; color: var(--muted); }
+
+.import-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.btn-primary,
+.btn-secondary {
+    padding: 7px 16px;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.btn-primary {
+    border: none;
+    background: var(--grad);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(14, 77, 113, 0.25);
+}
+.btn-secondary {
+    border: 1px solid rgba(20, 44, 52, 0.18);
+    background: rgba(255, 255, 255, 0.75);
+    color: var(--text);
+    font-weight: 500;
+}
+.btn-primary:disabled,
+.btn-secondary:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.import-running {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+}
+.spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(23, 113, 140, 0.2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.import-error {
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: rgba(200, 60, 50, 0.1);
+    color: #9b2c22;
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+/* Summary of the imported repository. */
+.repo-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: var(--s-2);
+    border-top: 1px solid rgba(20, 44, 52, 0.1);
+}
+.repo-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+}
+.repo-name { font-size: 16px; font-weight: 700; }
+.repo-stats { font-size: 13px; color: var(--muted); }
+.repo-source {
+    font-size: 12px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    -webkit-user-select: text;
+    user-select: text;
+}
+.count-list {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+.count-title {
+    flex: 0 0 82px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+}
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.chip {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(23, 113, 140, 0.1);
+    font-size: 12px;
+    color: var(--text);
+}
+.chip-count { color: var(--muted); margin-left: 2px; }
 
 .page-title {
     margin: 0 0 var(--s-2);

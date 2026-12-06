@@ -3,6 +3,7 @@ import { AppTile } from '../bindings/github.com/ha-li/codeograph/internal/app';
 import { Sidebar, type NavItem } from './components/Sidebar';
 import { useResizableWidth } from './hooks/useResizableWidth';
 import { Home } from './pages/Home';
+import { Diagrams } from './pages/Diagrams';
 import { Placeholder } from './pages/Placeholder';
 
 const iconProps = {
@@ -52,9 +53,7 @@ function App() {
       <main className="main">
         <div className="main-content">
           {page === 'home' && <Home />}
-          {page === 'diagrams' && (
-            <Placeholder title="Diagrams" description="Import a repository to generate its architecture diagram." />
-          )}
+          {page === 'diagrams' && <Diagrams />}
           {page === 'settings' && (
             <Placeholder title="Settings" description="App preferences will live here." />
           )}
