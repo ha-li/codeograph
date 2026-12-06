@@ -1,0 +1,13 @@
+version: "2"
+
+linters:
+  # Keep golangci-lint's standard set (errcheck, govet, ineffassign,
+  # staticcheck, unused) and add project rules on top.
+  default: standard
+  enable:
+    # No package-level variables. See AGENTS.md for the allowed exceptions.
+    - gochecknoglobals
+  exclusions:
+    paths:
+      # Wails platform stubs for iOS/Android that only build for those targets.
+      - build

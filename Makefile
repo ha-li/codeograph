@@ -16,7 +16,13 @@ GO_DIRS := $(shell go list -f '{{.Dir}}' ./... | grep -v '/build/')
 
 .DEFAULT_GOAL := help
 
-.PHONY: help dev build dmg clean distclean lint lint-go lint-frontend test install_lint deadcode
+# App version stamped into production builds, e.g. `make build VERSION=1.2.3`.
+# Empty means the default in internal/app (0.0.1-dev).
+VERSION ?=
+export VERSION
+TASK_VARS := $(if $(VERSION),VERSION=$(VERSION))
+
+.PHONY: help dev build dmg check-version clean distclean lint lint-go lint-frontend test install_lint deadcode
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -25,16 +31,22 @@ help: ## List targets
 dev: ## Run the app with hot reload
 	wails3 task dev
 
-build: ## Build a production binary into bin/
-	wails3 task build
+# Checks VERSION through the environment, so its value never becomes part of
+# a shell command before it has been validated.
+check-version:
+	@case "$$VERSION" in *[!0-9A-Za-z.+-]*) \
+		echo "VERSION may only contain letters, digits, '.', '+' and '-'" >&2; exit 1;; esac
+
+build: check-version ## Build a production binary into bin/ (set VERSION=x.y.z to stamp it)
+	wails3 task build $(TASK_VARS)
 
 DMG_DEST ?= $(HOME)/Desktop
 # Display name for the macOS bundle and installer. Only the macOS package uses
 # it; Linux packaging still expects the lowercase binary name.
 MAC_APP_NAME := Codeograph
 
-dmg: ## Build the macOS .dmg into bin/ and copy it to DMG_DEST (default ~/Desktop)
-	wails3 task darwin:package:dmg APP_NAME=$(MAC_APP_NAME)
+dmg: check-version ## Build the macOS .dmg into bin/ and copy it to DMG_DEST (set VERSION=x.y.z to stamp it)
+	wails3 task darwin:package:dmg APP_NAME=$(MAC_APP_NAME) $(TASK_VARS)
 	cp bin/$(MAC_APP_NAME).dmg "$(DMG_DEST)/"
 	@echo "Copied $(MAC_APP_NAME).dmg to $(DMG_DEST)"
 
