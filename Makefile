@@ -16,7 +16,7 @@ GO_DIRS := $(shell go list -f '{{.Dir}}' ./... | grep -v '/build/')
 
 .DEFAULT_GOAL := help
 
-.PHONY: help dev build lint lint-go lint-frontend test install_lint deadcode
+.PHONY: help dev build dmg clean distclean lint lint-go lint-frontend test install_lint deadcode
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -27,6 +27,26 @@ dev: ## Run the app with hot reload
 
 build: ## Build a production binary into bin/
 	wails3 task build
+
+DMG_DEST ?= $(HOME)/Desktop
+# Display name for the macOS bundle and installer. Only the macOS package uses
+# it; Linux packaging still expects the lowercase binary name.
+MAC_APP_NAME := Codeograph
+
+dmg: ## Build the macOS .dmg into bin/ and copy it to DMG_DEST (default ~/Desktop)
+	wails3 task darwin:package:dmg APP_NAME=$(MAC_APP_NAME)
+	cp bin/$(MAC_APP_NAME).dmg "$(DMG_DEST)/"
+	@echo "Copied $(MAC_APP_NAME).dmg to $(DMG_DEST)"
+
+# main.go embeds frontend/dist, and go:embed fails on a missing or empty
+# directory, so leave a placeholder to keep lint and test working.
+clean: ## Remove build outputs (bin/, frontend/dist, Task cache)
+	rm -rf bin .task frontend/dist
+	mkdir -p frontend/dist
+	touch frontend/dist/.gitkeep
+
+distclean: clean ## Also remove frontend/node_modules
+	rm -rf frontend/node_modules
 
 lint: lint-go lint-frontend ## Lint Go and type-check the frontend
 

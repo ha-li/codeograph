@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="space" cx="0.5" cy="0.4" r="0.75">
+      <stop offset="0" stop-color="#16204A"/>
+      <stop offset="1" stop-color="#03050F"/>
+    </radialGradient>
+    <radialGradient id="ocean" cx="0.36" cy="0.32" r="0.8">
+      <stop offset="0" stop-color="#5DB8F0"/>
+      <stop offset="0.45" stop-color="#1F6CC0"/>
+      <stop offset="1" stop-color="#0A2559"/>
+    </radialGradient>
+    <radialGradient id="night" cx="0.3" cy="0.28" r="0.95">
+      <stop offset="0.5" stop-color="#000" stop-opacity="0"/>
+      <stop offset="0.85" stop-color="#020617" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#020617" stop-opacity="0.85"/>
+    </radialGradient>
+    <radialGradient id="shine" cx="0.33" cy="0.27" r="0.35">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.82" stop-color="#7FD4FF" stop-opacity="0.55"/>
+      <stop offset="0.9" stop-color="#4AA8FF" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#4AA8FF" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="globe">
+      <circle cx="512" cy="512" r="300"/>
+    </clipPath>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+  </defs>
+
+
+  <!-- Stars -->
+  <g fill="#FFFFFF">
+    <circle cx="190" cy="210" r="4" opacity="0.9"/>
+    <circle cx="260" cy="150" r="2.5" opacity="0.6"/>
+    <circle cx="820" cy="190" r="3.5" opacity="0.85"/>
+    <circle cx="870" cy="300" r="2.5" opacity="0.5"/>
+    <circle cx="160" cy="420" r="2.5" opacity="0.6"/>
+    <circle cx="150" cy="700" r="3.5" opacity="0.8"/>
+    <circle cx="240" cy="860" r="2.5" opacity="0.5"/>
+    <circle cx="860" cy="760" r="3" opacity="0.7"/>
+    <circle cx="760" cy="880" r="2.5" opacity="0.55"/>
+    <circle cx="560" cy="140" r="2.5" opacity="0.6"/>
+    <circle cx="420" cy="880" r="2" opacity="0.5"/>
+  </g>
+
+  <!-- Atmosphere glow -->
+  <circle cx="512" cy="512" r="340" fill="url(#glow)"/>
+
+  <!-- Planet -->
+  <circle cx="512" cy="512" r="300" fill="url(#ocean)"/>
+  <g clip-path="url(#globe)">
+    <!-- Land -->
+    <g fill="#5FAE5A">
+      <!-- Europe -->
+      <path d="M440 380 C450 340 480 320 500 300 C520 280 560 270 600 280 C640 290 680 300 700 330 C690 360 650 370 620 375 C590 380 560 370 540 385 C510 395 470 400 440 380 Z"/>
+      <!-- Africa -->
+      <path d="M470 420 C500 395 560 400 600 410 C640 420 660 440 680 470 C700 500 690 520 670 545 C650 575 640 600 630 640 C620 690 590 740 560 760 C540 775 525 760 520 730 C512 690 500 650 490 610 C470 580 430 560 420 520 C410 480 440 440 470 420 Z"/>
+      <!-- Arabia -->
+      <path d="M640 420 C670 410 710 430 720 460 C725 490 700 510 680 500 C660 480 645 450 640 420 Z"/>
+      <!-- Asia edge -->
+      <path d="M700 290 C750 280 800 310 830 360 C840 410 820 440 790 445 C760 430 735 400 715 375 C700 350 690 320 700 290 Z"/>
+      <!-- South America edge -->
+      <path d="M200 470 C250 450 300 460 330 480 C350 500 350 530 330 560 C310 600 300 640 280 690 C270 720 245 735 230 710 Z"/>
+      <!-- Madagascar -->
+      <ellipse cx="665" cy="690" rx="11" ry="30" transform="rotate(20 665 690)"/>
+    </g>
+    <!-- Desert tint -->
+    <g fill="#D9B46A" opacity="0.85" filter="url(#soft)">
+      <path d="M455 440 C490 420 560 420 610 430 C650 440 665 460 660 490 C620 500 560 495 510 500 C470 500 440 470 455 440 Z"/>
+      <path d="M655 440 C680 440 700 455 705 475 C690 485 670 475 655 440 Z"/>
+    </g>
+    <!-- Polar ice -->
+    <ellipse cx="512" cy="170" rx="260" ry="85" fill="#EAF6FF" opacity="0.9"/>
+    <ellipse cx="512" cy="860" rx="260" ry="80" fill="#EAF6FF" opacity="0.85"/>
+
+    <!-- Clouds -->
+    <g fill="none" stroke="#FFFFFF" stroke-linecap="round" filter="url(#soft)" opacity="0.75">
+      <path d="M260 330 C320 300 380 320 420 300" stroke-width="18"/>
+      <path d="M560 560 C620 540 700 560 760 530" stroke-width="16"/>
+      <path d="M300 600 C350 620 400 590 450 620 C480 640 520 630 540 610" stroke-width="14"/>
+      <path d="M380 720 C440 700 500 720 560 700" stroke-width="12"/>
+      <path d="M620 330 C660 345 700 340 740 360" stroke-width="12"/>
+    </g>
+
+    <!-- Night side and highlight -->
+    <circle cx="512" cy="512" r="300" fill="url(#night)"/>
+    <circle cx="512" cy="512" r="300" fill="url(#shine)"/>
+  </g>
+
+  <!-- Rim light -->
+  <circle cx="512" cy="512" r="299" fill="none" stroke="#A8E3FF" stroke-width="3" opacity="0.35"/>
+</svg>
