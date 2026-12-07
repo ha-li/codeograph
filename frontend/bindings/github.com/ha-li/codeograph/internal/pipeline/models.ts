@@ -18,6 +18,34 @@ export interface Component {
     "languages": extract$0.Language[] | null;
     "packages": string[] | null;
     "files": number;
+
+    /**
+     * Main is set when the component holds a Go main package: a program.
+     */
+    "main": boolean;
+
+    /**
+     * Tool is set for a program that supports the others, such as a build
+     * script under cmd/.
+     */
+    "tool": boolean;
+
+    /**
+     * Doc is what the component's documentation says it does, or "".
+     */
+    "doc": string;
+
+    /**
+     * Sources are its TypeScript and JavaScript files, for looking inside
+     * it; empty for Go and external components.
+     */
+    "sources": Source[] | null;
+
+    /**
+     * Members are the names of the boxes the user merged into this one;
+     * empty for a box they did not merge.
+     */
+    "members": string[] | null;
 }
 
 /**
@@ -63,6 +91,12 @@ export interface ExtractSummary {
     "dependencies": number;
 
     /**
+     * Calls is the number of links from frontend code to the Go packages it
+     * calls through Wails bindings.
+     */
+    "calls": number;
+
+    /**
      * Externals is the number of outside libraries used.
      */
     "externals": number;
@@ -98,7 +132,20 @@ export interface LanguageCount {
 export interface Link {
     "from": string;
     "to": string;
+
+    /**
+     * Kind says how: by importing it, or by calling it from the frontend.
+     */
+    "kind": extract$0.EdgeKind;
     "imports": number;
+}
+
+/**
+ * Position is a place in the drawing.
+ */
+export interface Position {
+    "x": number;
+    "y": number;
 }
 
 /**
@@ -138,6 +185,33 @@ export interface Snapshot {
      * Diagram is the simplified graph; nil until extracted.
      */
     "diagram": Diagram | null;
+
+    /**
+     * Positions are where the user put boxes in the drawing, by component
+     * ID. They are kept apart from the diagram, which a move does not
+     * change, and may name boxes not in it at this detail level.
+     */
+    "positions": { [_ in string]?: Position } | null;
+}
+
+/**
+ * Source is a TypeScript or JavaScript file in a component.
+ */
+export interface Source {
+    /**
+     * Path is relative to the repository root.
+     */
+    "path": string;
+
+    /**
+     * Imports are the paths of the repository files it imports.
+     */
+    "imports": string[] | null;
+
+    /**
+     * Calls are the IDs of the components it calls through Wails bindings.
+     */
+    "calls": string[] | null;
 }
 
 /**

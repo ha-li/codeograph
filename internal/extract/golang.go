@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"go/doc"
 	"go/parser"
 	"go/token"
 	"path"
@@ -34,6 +35,9 @@ func extractGo(ctx context.Context, repo *importer.Repo, b *builder) error {
 		requires = append(requires, m.requires...)
 	}
 	fset := token.NewFileSet()
+	// Synopsis only needs a Package for its link settings; an empty one
+	// gives go doc's plain first sentence.
+	synopsis := &doc.Package{}
 
 	for _, f := range repo.Files {
 		if !strings.HasSuffix(f.Path, ".go") || strings.HasSuffix(f.Path, "_test.go") || goIgnoresDir(path.Dir(f.Path)) {
@@ -47,7 +51,9 @@ func extractGo(ctx context.Context, repo *importer.Repo, b *builder) error {
 			b.skipped++
 			continue
 		}
-		file, err := parser.ParseFile(fset, f.Path, data, parser.ImportsOnly)
+		// ParseComments keeps the package comment, which ImportsOnly would
+		// otherwise drop.
+		file, err := parser.ParseFile(fset, f.Path, data, parser.ImportsOnly|parser.ParseComments)
 		if err != nil {
 			b.skipped++
 			continue
@@ -59,6 +65,11 @@ func extractGo(ctx context.Context, repo *importer.Repo, b *builder) error {
 		from.Files++
 		if file.Name.Name == "main" {
 			from.Main = true
+		}
+		// A package documents itself in one file; files are read in name
+		// order, so the first comment found wins if several have one.
+		if from.Doc == "" && file.Doc != nil {
+			from.Doc = synopsis.Synopsis(file.Doc.Text())
 		}
 
 		for _, spec := range file.Imports {

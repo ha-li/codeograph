@@ -29,6 +29,10 @@ type Snapshot struct {
 	Extract *ExtractSummary `json:"extract"`
 	// Diagram is the simplified graph; nil until extracted.
 	Diagram *Diagram `json:"diagram"`
+	// Positions are where the user put boxes in the drawing, by component
+	// ID. They are kept apart from the diagram, which a move does not
+	// change, and may name boxes not in it at this detail level.
+	Positions map[string]Position `json:"positions"`
 }
 
 // Count is a name with a number of files, such as a folder or a file type.
@@ -66,6 +70,9 @@ type ExtractSummary struct {
 	Packages int `json:"packages"`
 	// Dependencies is the number of import links between them.
 	Dependencies int `json:"dependencies"`
+	// Calls is the number of links from frontend code to the Go packages it
+	// calls through Wails bindings.
+	Calls int `json:"calls"`
 	// Externals is the number of outside libraries used.
 	Externals int             `json:"externals"`
 	Languages []LanguageCount `json:"languages"`
@@ -85,13 +92,44 @@ type Component struct {
 	Languages []extract.Language `json:"languages"`
 	Packages  []string           `json:"packages"`
 	Files     int                `json:"files"`
+	// Main is set when the component holds a Go main package: a program.
+	Main bool `json:"main"`
+	// Tool is set for a program that supports the others, such as a build
+	// script under cmd/.
+	Tool bool `json:"tool"`
+	// Doc is what the component's documentation says it does, or "".
+	Doc string `json:"doc"`
+	// Sources are its TypeScript and JavaScript files, for looking inside
+	// it; empty for Go and external components.
+	Sources []Source `json:"sources"`
+	// Members are the names of the boxes the user merged into this one;
+	// empty for a box they did not merge.
+	Members []string `json:"members"`
+}
+
+// Position is a place in the drawing.
+type Position struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// Source is a TypeScript or JavaScript file in a component.
+type Source struct {
+	// Path is relative to the repository root.
+	Path string `json:"path"`
+	// Imports are the paths of the repository files it imports.
+	Imports []string `json:"imports"`
+	// Calls are the IDs of the components it calls through Wails bindings.
+	Calls []string `json:"calls"`
 }
 
 // Link says that one component uses another.
 type Link struct {
-	From    string `json:"from"`
-	To      string `json:"to"`
-	Imports int    `json:"imports"`
+	From string `json:"from"`
+	To   string `json:"to"`
+	// Kind says how: by importing it, or by calling it from the frontend.
+	Kind    extract.EdgeKind `json:"kind"`
+	Imports int              `json:"imports"`
 }
 
 // Diagram is the simplified graph.
@@ -165,9 +203,14 @@ func summarizeGraph(g *extract.Graph) *ExtractSummary {
 
 	usedBy := map[string]int{}
 	for _, e := range g.Edges {
-		usedBy[e.To]++
-		if byID[e.To].Kind == extract.KindPackage {
+		switch {
+		case e.Kind == extract.EdgeCall:
+			s.Calls++
+		case byID[e.To].Kind == extract.KindPackage:
 			s.Dependencies++
+			usedBy[e.To]++
+		default:
+			usedBy[e.To]++
 		}
 	}
 
@@ -207,6 +250,10 @@ func viewDiagram(d *simplify.Diagram, detail int) *Diagram {
 		Links:           []Link{},
 	}
 	for _, c := range d.Components {
+		members := []string{}
+		for _, m := range c.Members {
+			members = append(members, m.Name)
+		}
 		out.Components = append(out.Components, Component{
 			ID:        c.ID,
 			Name:      c.Name,
@@ -214,10 +261,24 @@ func viewDiagram(d *simplify.Diagram, detail int) *Diagram {
 			Languages: nonNil(c.Languages),
 			Packages:  nonNil(c.Packages),
 			Files:     c.Files,
+			Main:      c.Main,
+			Tool:      c.Tool,
+			Doc:       c.Doc,
+			Sources:   viewSources(c.Sources),
+			Members:   members,
 		})
 	}
 	for _, l := range d.Links {
 		out.Links = append(out.Links, Link(l))
+	}
+	return out
+}
+
+// viewSources converts a component's files, with lists that are never nil.
+func viewSources(sources []simplify.Source) []Source {
+	out := []Source{}
+	for _, s := range sources {
+		out = append(out, Source{Path: s.Path, Imports: nonNil(s.Imports), Calls: nonNil(s.Calls)})
 	}
 	return out
 }

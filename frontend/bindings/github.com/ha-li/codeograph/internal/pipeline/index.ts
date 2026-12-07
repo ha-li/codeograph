@@ -8,7 +8,9 @@ export type {
     ExtractSummary,
     LanguageCount,
     Link,
+    Position,
     RepoSummary,
     Snapshot,
+    Source,
     Usage
 } from "./models.js";

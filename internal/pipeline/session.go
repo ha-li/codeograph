@@ -1,6 +1,7 @@
 // Package pipeline owns the current run of the diagram pipeline: the
-// imported repository, its extracted dependency graph and the detail level
-// it is simplified at. Callers ask for a step (import, extract, set the
+// imported repository, its extracted dependency graph, the detail level it
+// is simplified at, and the user's edits to the drawing: boxes moved and
+// boxes merged. Callers ask for a step (import, extract, set the
 // detail level) and get back a Snapshot of the whole run.
 //
 // One step runs at a time; a second is refused with ErrBusy until the first
@@ -15,7 +16,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"math"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/ha-li/codeograph/internal/extract"
@@ -65,6 +69,11 @@ type Session struct {
 	repo   *importer.Repo // owned: closed only by the session
 	graph  *extract.Graph // nil until extracted; never changed once set
 	detail int            // the detail level asked for; 0 is automatic
+
+	// The user's edits, kept until a new import: where they put boxes, by
+	// component ID, and the groups of components they merged.
+	positions map[string]Position
+	merges    [][]string
 }
 
 // New returns a session that keeps clones in a subfolder of cacheDir, the
@@ -117,6 +126,7 @@ func (s *Session) importRepo(ctx context.Context, do func(context.Context) (*imp
 	}
 	previous := s.repo
 	s.repo, s.graph, s.detail = repo, nil, 0
+	s.positions, s.merges = nil, nil
 	s.revision++
 	snap := s.snapshot()
 	s.mu.Unlock()
@@ -174,6 +184,107 @@ func (s *Session) SetDetail(detail int) (Snapshot, error) {
 	s.detail = max(detail, 0)
 	s.revision++
 	return s.snapshot(), nil
+}
+
+// Move records where the user put a box in the drawing. Like every edit, it
+// is kept across detail levels and extractions until a new import.
+func (s *Session) Move(id string, x, y float64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.edit(); err != nil {
+		return err
+	}
+	if math.IsNaN(x) || math.IsInf(x, 0) || math.IsNaN(y) || math.IsInf(y, 0) {
+		return fmt.Errorf("cannot move %q to (%v, %v)", id, x, y)
+	}
+	if s.positions == nil {
+		s.positions = map[string]Position{}
+	}
+	s.positions[id] = Position{X: x, Y: y}
+	s.revision++
+	return nil
+}
+
+// Merge joins the boxes with ids into one. A merged box among them adds
+// its members. The new box takes the place of the first member the user
+// moved, if any.
+func (s *Session) Merge(ids []string) (Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.edit(); err != nil {
+		return Snapshot{}, err
+	}
+	group, err := simplify.MergeGroup(s.diagram(), ids)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	// Groups that share a member become part of the new one, so each
+	// component is in one group at most.
+	var kept [][]string
+	for _, g := range s.merges {
+		if slices.ContainsFunc(g, func(id string) bool { return slices.Contains(group, id) }) {
+			group = append(group, g...)
+			delete(s.positions, simplify.MergedID(g))
+		} else {
+			kept = append(kept, g)
+		}
+	}
+	slices.Sort(group)
+	group = slices.Compact(group)
+	for _, id := range ids {
+		if p, ok := s.positions[id]; ok {
+			if s.positions == nil {
+				s.positions = map[string]Position{}
+			}
+			s.positions[simplify.MergedID(group)] = p
+			break
+		}
+	}
+	s.merges = append(kept, group)
+	s.revision++
+	return s.snapshot(), nil
+}
+
+// Split undoes the merge that made the box with id.
+func (s *Session) Split(id string) (Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.edit(); err != nil {
+		return Snapshot{}, err
+	}
+	i := slices.IndexFunc(s.merges, func(g []string) bool { return simplify.MergedID(g) == id })
+	if i < 0 {
+		return Snapshot{}, fmt.Errorf("%q is not a merged box", id)
+	}
+	s.merges = slices.Delete(s.merges, i, i+1)
+	delete(s.positions, id)
+	s.revision++
+	return s.snapshot(), nil
+}
+
+// ResetLayout forgets where the user moved boxes, so they are placed
+// automatically again. Merges stay.
+func (s *Session) ResetLayout() (Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.edit(); err != nil {
+		return Snapshot{}, err
+	}
+	s.positions = nil
+	s.revision++
+	return s.snapshot(), nil
+}
+
+// edit reports why the drawing cannot be edited now, if it cannot. Call it
+// with mu held.
+func (s *Session) edit() error {
+	if err := s.idle(); err != nil {
+		return err
+	}
+	if s.graph == nil {
+		return errors.New("extract the repository first")
+	}
+	return nil
 }
 
 // Snapshot returns the current run.
@@ -239,13 +350,22 @@ func (s *Session) idle() error {
 
 // snapshot builds the Snapshot of the current state. Call it with mu held.
 func (s *Session) snapshot() Snapshot {
-	snap := Snapshot{Revision: s.revision}
+	snap := Snapshot{Revision: s.revision, Positions: maps.Clone(s.positions)}
+	if snap.Positions == nil {
+		snap.Positions = map[string]Position{}
+	}
 	if s.repo != nil {
 		snap.Repo = summarizeRepo(s.repo)
 	}
 	if s.graph != nil {
 		snap.Extract = summarizeGraph(s.graph)
-		snap.Diagram = viewDiagram(simplify.Simplify(s.graph, simplify.Options{Depth: s.detail}), s.detail)
+		snap.Diagram = viewDiagram(s.diagram(), s.detail)
 	}
 	return snap
+}
+
+// diagram simplifies the graph with the user's merges. Call it with mu
+// held, once the graph is extracted.
+func (s *Session) diagram() *simplify.Diagram {
+	return simplify.Simplify(s.graph, simplify.Options{Depth: s.detail, Merges: s.merges})
 }

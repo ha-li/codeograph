@@ -77,6 +77,7 @@ function SummaryView({ summary }: { summary: ExtractSummary }) {
       <dl className="stats">
         <Stat label="Packages" value={summary.packages} />
         <Stat label="Dependencies" value={summary.dependencies} />
+        {summary.calls > 0 && <Stat label="Frontend calls" value={summary.calls} />}
         <Stat label="Libraries" value={summary.externals} />
       </dl>
       <div className="count-list">

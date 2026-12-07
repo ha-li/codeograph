@@ -40,6 +40,7 @@ func TestSummarizeGraph(t *testing.T) {
 			{ID: "go:m/b", Name: "b", Kind: extract.KindPackage, Language: extract.LangGo},
 			{ID: "gomod:x", Name: "x", Kind: extract.KindExternal, Language: extract.LangGo},
 			{ID: "npm:react", Name: "react", Kind: extract.KindExternal, Language: extract.LangTypeScript},
+			{ID: "ts:web", Name: "web", Kind: extract.KindPackage, Language: extract.LangTypeScript},
 		},
 		Edges: []extract.Edge{
 			{From: "go:m", To: "go:m/a", Imports: 3},
@@ -47,14 +48,17 @@ func TestSummarizeGraph(t *testing.T) {
 			{From: "go:m/a", To: "go:m/b", Imports: 1},
 			{From: "go:m/a", To: "gomod:x", Imports: 1},
 			{From: "go:m/b", To: "gomod:x", Imports: 2},
+			// A call is not an import: it counts apart and ranks nothing.
+			{From: "ts:web", To: "go:m/a", Kind: extract.EdgeCall, Imports: 4},
 		},
 		Files:   map[extract.Language]int{extract.LangGo: 5, extract.LangTypeScript: 9},
 		Skipped: 2,
 	}
 	got := summarizeGraph(g)
 	want := &ExtractSummary{
-		Packages:     3,
+		Packages:     4,
 		Dependencies: 3,
+		Calls:        1,
 		Externals:    2,
 		Languages:    []LanguageCount{{extract.LangTypeScript, 9}, {extract.LangGo, 5}},
 		MostUsed:     []Usage{{"b", extract.LangGo, 2}, {"a", extract.LangGo, 1}},
@@ -86,10 +90,11 @@ func TestViewDiagram(t *testing.T) {
 		Depth:    1,
 		MaxDepth: 2,
 		Components: []simplify.Component{
-			{ID: "c:a", Name: "a", Kind: simplify.KindEntry, Files: 2},
+			{ID: "c:a", Name: "a", Kind: simplify.KindEntry, Files: 2, Main: true, Tool: true, Doc: "Command a runs."},
+			{ID: "c:ui", Name: "ui", Kind: simplify.KindEntry, Files: 1, Sources: []simplify.Source{{Path: "ui/App.tsx", Calls: []string{"c:a"}}}},
 			{ID: "gomod:x", Name: "x", Kind: simplify.KindExternal},
 		},
-		Links:           []simplify.Link{{From: "c:a", To: "gomod:x", Imports: 3}},
+		Links:           []simplify.Link{{From: "c:a", To: "gomod:x", Kind: extract.EdgeImport, Imports: 3}},
 		RedundantLinks:  1,
 		HiddenExternals: 4,
 	}
@@ -99,10 +104,11 @@ func TestViewDiagram(t *testing.T) {
 		Depth:    1,
 		MaxDepth: 2,
 		Components: []Component{
-			{ID: "c:a", Name: "a", Kind: simplify.KindEntry, Languages: []extract.Language{}, Packages: []string{}, Files: 2},
-			{ID: "gomod:x", Name: "x", Kind: simplify.KindExternal, Languages: []extract.Language{}, Packages: []string{}},
+			{ID: "c:a", Name: "a", Kind: simplify.KindEntry, Languages: []extract.Language{}, Packages: []string{}, Files: 2, Main: true, Tool: true, Doc: "Command a runs.", Sources: []Source{}, Members: []string{}},
+			{ID: "c:ui", Name: "ui", Kind: simplify.KindEntry, Languages: []extract.Language{}, Packages: []string{}, Files: 1, Sources: []Source{{Path: "ui/App.tsx", Imports: []string{}, Calls: []string{"c:a"}}}, Members: []string{}},
+			{ID: "gomod:x", Name: "x", Kind: simplify.KindExternal, Languages: []extract.Language{}, Packages: []string{}, Sources: []Source{}, Members: []string{}},
 		},
-		Links:           []Link{{From: "c:a", To: "gomod:x", Imports: 3}},
+		Links:           []Link{{From: "c:a", To: "gomod:x", Kind: extract.EdgeImport, Imports: 3}},
 		RedundantLinks:  1,
 		HiddenExternals: 4,
 	}

@@ -72,7 +72,15 @@ export function Diagrams() {
         <section className="card stage-panel" aria-label="Render stage">
           <RenderPanel
             diagram={snapshot?.diagram ?? null}
+            positions={snapshot?.positions ?? {}}
             onRendered={() => setDrawn(snapshot?.revision ?? null)}
+            editing={running === 'edit'}
+            busy={busyFor('edit')}
+            error={errorFor('edit')}
+            onMove={pipeline.move}
+            onMerge={pipeline.merge}
+            onSplit={pipeline.split}
+            onResetLayout={pipeline.resetLayout}
           />
         </section>
       )}

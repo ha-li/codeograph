@@ -46,6 +46,27 @@ export function ImportURL(rawURL: string, branch: string): $CancellablePromise<p
 }
 
 /**
+ * Merge joins boxes into one.
+ */
+export function Merge(ids: string[] | null): $CancellablePromise<pipeline$0.Snapshot> {
+    return $Call.ByID(1442969936, ids);
+}
+
+/**
+ * Move records where the user put a box in the drawing.
+ */
+export function Move(id: string, x: number, y: number): $CancellablePromise<void> {
+    return $Call.ByID(2204671993, id, x, y);
+}
+
+/**
+ * ResetLayout forgets where the user moved boxes.
+ */
+export function ResetLayout(): $CancellablePromise<pipeline$0.Snapshot> {
+    return $Call.ByID(2697805329);
+}
+
+/**
  * SetDetail simplifies the graph at a detail level; 0 is automatic.
  */
 export function SetDetail(detail: number): $CancellablePromise<pipeline$0.Snapshot> {
@@ -57,4 +78,11 @@ export function SetDetail(detail: number): $CancellablePromise<pipeline$0.Snapsh
  */
 export function Snapshot(): $CancellablePromise<pipeline$0.Snapshot> {
     return $Call.ByID(2422826280);
+}
+
+/**
+ * Split undoes the merge that made a box.
+ */
+export function Split(id: string): $CancellablePromise<pipeline$0.Snapshot> {
+    return $Call.ByID(2000501172, id);
 }

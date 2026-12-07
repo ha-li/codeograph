@@ -5,8 +5,8 @@ import type { Snapshot as GoSnapshot } from '../../bindings/github.com/ha-li/cod
 import { errorMessage } from '../labels';
 import { normalize, type Snapshot } from '../pipeline';
 
-/** A step the page can ask the pipeline for. */
-export type Step = 'import' | 'extract' | 'detail';
+/** A step the page can ask the pipeline for; "edit" changes the drawing. */
+export type Step = 'import' | 'extract' | 'detail' | 'edit';
 
 export interface Pipeline {
   /** The current run, as Go last reported it; null until first loaded. */
@@ -19,6 +19,18 @@ export interface Pipeline {
   importURL(url: string, branch: string): void;
   extract(): void;
   setDetail(detail: number): void;
+  /**
+   * Records where the user dropped a box. The held snapshot's positions
+   * take the move at once, as Go records it, without a new diagram, so the
+   * drawing is not laid out again.
+   */
+  move(id: string, x: number, y: number): void;
+  /** Joins boxes into one. */
+  merge(ids: string[]): void;
+  /** Undoes the merge that made a box. */
+  split(id: string): void;
+  /** Forgets where the user moved boxes. */
+  resetLayout(): void;
   /** Cancels the running step. */
   cancel(): void;
   /** Opens the folder picker: the chosen folder, or "" if cancelled. */
@@ -72,6 +84,17 @@ export function usePipeline(): Pipeline {
     importURL: (url, branch) => run('import', () => PipelineTile.ImportURL(url, branch)),
     extract: () => run('extract', () => PipelineTile.Extract()),
     setDetail: (detail) => run('detail', () => PipelineTile.SetDetail(detail)),
+    move: (id, x, y) => {
+      setSnapshot((held) => held && { ...held, positions: { ...held.positions, [id]: { x, y } } });
+      PipelineTile.Move(id, x, y).catch((err) => {
+        setError({ step: 'edit', message: errorMessage(err) });
+        // Show what Go has, not the move it refused.
+        PipelineTile.Snapshot().then((next) => setSnapshot(normalize(next)), () => {});
+      });
+    },
+    merge: (ids) => run('edit', () => PipelineTile.Merge(ids)),
+    split: (id) => run('edit', () => PipelineTile.Split(id)),
+    resetLayout: () => run('edit', () => PipelineTile.ResetLayout()),
     cancel: () => { call.current?.cancel(); },
     chooseFolder: async () => {
       try {

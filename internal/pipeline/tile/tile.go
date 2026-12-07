@@ -57,6 +57,26 @@ func (t *PipelineTile) SetDetail(detail int) (pipeline.Snapshot, error) {
 	return t.session.SetDetail(detail)
 }
 
+// Move records where the user put a box in the drawing.
+func (t *PipelineTile) Move(id string, x, y float64) error {
+	return t.session.Move(id, x, y)
+}
+
+// Merge joins boxes into one.
+func (t *PipelineTile) Merge(ids []string) (pipeline.Snapshot, error) {
+	return t.session.Merge(ids)
+}
+
+// Split undoes the merge that made a box.
+func (t *PipelineTile) Split(id string) (pipeline.Snapshot, error) {
+	return t.session.Split(id)
+}
+
+// ResetLayout forgets where the user moved boxes.
+func (t *PipelineTile) ResetLayout() (pipeline.Snapshot, error) {
+	return t.session.ResetLayout()
+}
+
 // Snapshot returns the current run, such as when the page opens again.
 func (t *PipelineTile) Snapshot() pipeline.Snapshot {
 	return t.session.Snapshot()

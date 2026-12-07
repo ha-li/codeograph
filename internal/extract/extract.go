@@ -34,6 +34,7 @@ func Extract(ctx context.Context, repo *importer.Repo) (*Graph, error) {
 	if err := extractTS(ctx, repo, b); err != nil {
 		return nil, err
 	}
+	b.linkBindings()
 	return b.graph(), nil
 }
 

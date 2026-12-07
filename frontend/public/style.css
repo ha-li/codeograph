@@ -717,6 +717,37 @@ body {
 .arch-box.box-external { --box-color: var(--kind-external); background: #f4f7f8; border-style: dashed; border-left-style: solid; }
 .arch-box.is-selected { box-shadow: 0 0 0 3px rgba(23, 113, 140, 0.35), 0 2px 8px rgba(20, 44, 52, 0.15); }
 .arch-box.is-dimmed { opacity: 0.3; }
+/* An outside library the selected box uses lifts up out of its row: it
+   tilts up off the page, rises with a deep shadow, and settles a little
+   above the rest (RenderPanel lifted). */
+.react-flow__node { perspective: 700px; }
+.arch-box.is-lifted {
+    transform-origin: 50% 100%;
+    animation: lift-up 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.25) var(--lift-delay, 0ms) both;
+    background: #fff;
+    border-style: solid;
+    --box-color: var(--accent);
+}
+@keyframes lift-up {
+    0% {
+        transform: rotateX(0deg) translateY(0) translateZ(0) scale(1);
+        box-shadow: 0 1px 3px rgba(20, 44, 52, 0.08);
+    }
+    45% {
+        transform: rotateX(48deg) translateY(-16px) translateZ(30px) scale(1.08);
+        box-shadow: 0 18px 22px -8px rgba(20, 44, 52, 0.28);
+    }
+    100% {
+        transform: rotateX(14deg) translateY(-24px) translateZ(44px) scale(1.14);
+        box-shadow:
+            0 2px 0 rgba(20, 44, 52, 0.06),
+            0 18px 22px -6px rgba(20, 44, 52, 0.28),
+            0 34px 36px -14px rgba(20, 44, 52, 0.34);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .arch-box.is-lifted { animation: none; transform: translateY(-10px); box-shadow: 0 12px 20px -8px rgba(20, 44, 52, 0.3); }
+}
 .arch-name {
     font-size: 13px;
     font-weight: 600;
@@ -725,26 +756,139 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.arch-meta { font-size: 11px; color: var(--muted); }
+.arch-meta { display: flex; align-items: center; font-size: 11px; color: var(--muted); white-space: nowrap; }
+/* "main" or "entry" on a box that starts something (labels.ts entryMark).
+   Its padding and margin add up to MARK_PADDING in render/layout.ts. */
+.entry-mark {
+    margin-left: 6px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font: 600 10px/16px ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #1f7a52;
+    background: rgba(47, 158, 110, 0.14);
+}
+.details-kind .entry-mark { margin: 0 6px 0 0; }
+.details-doc { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text); }
+.hover-card {
+    position: absolute;
+    z-index: 10;
+    width: max-content;
+    max-width: 280px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.97);
+    border: 1px solid rgba(20, 44, 52, 0.12);
+    box-shadow: 0 6px 20px rgba(20, 44, 52, 0.16);
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.hover-head { display: flex; align-items: center; gap: 6px; }
+.hover-head .entry-mark { margin-left: 2px; }
+.hover-name { font-size: 13px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.hover-kind, .hover-meta { margin: 0; font-size: 11px; color: var(--muted); }
+.hover-doc { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text); }
 .arch-handle { opacity: 0; pointer-events: none; }
 .render-legend {
-    position: absolute;
-    left: 10px;
-    top: 10px;
     display: flex;
     flex-wrap: wrap;
     gap: 4px 12px;
     margin: 0;
-    padding: 6px 10px;
+    padding: 0;
     list-style: none;
     font-size: 11px;
     color: var(--muted);
-    background: rgba(255, 255, 255, 0.8);
-    border-radius: 8px;
-    z-index: 5;
-    pointer-events: none;
 }
 .render-legend li { display: flex; align-items: center; gap: 5px; }
+/* A short line in each link style (RenderPanel LINK_COLORS). */
+.link-swatch { width: 18px; height: 0; border-top: 2px solid; }
+.link-import { border-color: #5b7f8a; }
+.link-call { border-color: #7a55b8; }
+.link-start { border-color: #2f9e6e; border-top-style: dotted; }
+/* A program in the lane above the diagram (render/layout.ts placePrograms). */
+.program-chip {
+    box-sizing: border-box;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px;
+    border-radius: 18px;
+    background: #fff;
+    border: 1.5px solid var(--kind-entry);
+    box-shadow: 0 1px 3px rgba(20, 44, 52, 0.08);
+    transition: opacity 0.15s, box-shadow 0.15s;
+}
+.program-chip .arch-name { flex: 0 1 auto; }
+.program-chip .entry-mark { margin-left: 0; }
+.program-play { font-size: 9px; color: var(--kind-entry); }
+.program-chip.is-tool { border-style: dashed; background: #f7faf8; opacity: 0.75; }
+.program-chip.is-tool .entry-mark { color: var(--muted); background: rgba(20, 44, 52, 0.07); }
+.program-chip.is-selected { box-shadow: 0 0 0 3px rgba(23, 113, 140, 0.35), 0 2px 8px rgba(20, 44, 52, 0.15); }
+.program-chip.is-dimmed { opacity: 0.3; }
+/* Boxes Shift-clicked to merge, and the bar that merges them. */
+.arch-box.is-picked, .program-chip.is-picked { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.merge-bar {
+    position: absolute;
+    left: 50%;
+    top: 10px;
+    transform: translateX(-50%);
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: calc(100% - 20px);
+    padding: 8px 10px 8px 14px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.97);
+    border: 1px solid rgba(20, 44, 52, 0.12);
+    box-shadow: 0 4px 16px rgba(20, 44, 52, 0.16);
+    font-size: 12px;
+    color: var(--text);
+}
+.merge-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend-action { margin-left: auto; }
+.btn-link {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: var(--accent);
+    cursor: pointer;
+}
+.btn-link:hover:not(:disabled) { text-decoration: underline; }
+.btn-link:disabled { opacity: 0.5; cursor: default; }
+.details-split { align-self: flex-start; margin-top: 6px; }
+/* A component opened over the diagram (ComponentInside). */
+.inside-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    padding: 18px;
+    background: rgba(236, 244, 247, 0.55);
+    backdrop-filter: blur(2px);
+}
+.inside-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.97);
+    border: 1px solid rgba(20, 44, 52, 0.12);
+    box-shadow: 0 10px 32px rgba(20, 44, 52, 0.22);
+}
+.inside-panel .extract-note { margin: 0; }
+.inside-meta { font-size: 12px; color: var(--muted); margin-left: 4px; }
+.inside-canvas { position: relative; flex: 1; min-height: 0; border-radius: 8px; background: #f8fbfc; }
+.inside-canvas .react-flow { background: transparent; }
+.file-box { --box-color: #9bb7c0; }
+.file-box.is-react { --box-color: #4f86c6; }
+.outer-box { background: #f6f9fa; }
 .render-details {
     position: absolute;
     top: 10px;

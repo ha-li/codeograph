@@ -3,14 +3,17 @@ package pipeline
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"sync/atomic"
 	"testing"
 
 	"github.com/ha-li/codeograph/internal/extract"
 	"github.com/ha-li/codeograph/internal/importer"
+	"github.com/ha-li/codeograph/internal/simplify"
 )
 
 // write creates a file under root.
@@ -140,6 +143,99 @@ func TestPipelineRun(t *testing.T) {
 	}
 	if neg, _ := s.SetDetail(-4); neg.Diagram.Detail != 0 {
 		t.Errorf("negative detail = %d, want automatic", neg.Diagram.Detail)
+	}
+}
+
+// box returns the component with id in snap's diagram, or nil.
+func box(snap Snapshot, id string) *Component {
+	for i := range snap.Diagram.Components {
+		if snap.Diagram.Components[i].ID == id {
+			return &snap.Diagram.Components[i]
+		}
+	}
+	return nil
+}
+
+func TestEdits(t *testing.T) {
+	s := New(t.TempDir())
+	defer func() { _ = s.Close() }()
+	if err := s.Move("c:store", 1, 2); err == nil {
+		t.Error("Move before extract: want an error")
+	}
+	if _, err := s.ImportFolder(context.Background(), goRepo(t)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Extract(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	before := s.Snapshot().Revision
+	if err := s.Move("c:store", 5, 6); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Move("c:store", math.NaN(), 0); err == nil {
+		t.Error("Move to NaN: want an error")
+	}
+	snap := s.Snapshot()
+	if p, ok := snap.Positions["c:store"]; !ok || p != (Position{5, 6}) || snap.Revision <= before {
+		t.Fatalf("after Move: positions = %v, revision %d after %d", snap.Positions, snap.Revision, before)
+	}
+
+	merged := simplify.MergedID([]string{"c:store", "c:store/sub"})
+	snap, err := s.Merge([]string{"c:store/sub", "c:store"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := box(snap, merged)
+	if m == nil || !reflect.DeepEqual(m.Members, []string{"store", "store/sub"}) || snap.Positions[merged] != (Position{5, 6}) {
+		t.Fatalf("merged = %+v at %v, want both members, at store's place", m, snap.Positions)
+	}
+	if _, err := s.Merge([]string{merged}); err == nil {
+		t.Error("merging one box: want an error")
+	}
+
+	// At detail 1, store/sub is inside store: the merge has one member and
+	// waits. Back at the automatic level it applies again.
+	snap, _ = s.SetDetail(1)
+	if box(snap, merged) != nil || box(snap, "c:store") == nil {
+		t.Errorf("detail 1: want store alone, unmerged")
+	}
+	snap, _ = s.SetDetail(0)
+	if box(snap, merged) == nil {
+		t.Errorf("automatic detail: merge not applied again")
+	}
+	// Extracting again keeps the edits.
+	if snap, _ = s.Extract(context.Background()); box(snap, merged) == nil {
+		t.Error("re-extract dropped the merge")
+	}
+
+	if _, err := s.Split("c:store"); err == nil {
+		t.Error("Split of a box that is not merged: want an error")
+	}
+	snap, err = s.Split(merged)
+	if err != nil || box(snap, merged) != nil || box(snap, "c:store") == nil {
+		t.Fatalf("after Split: %v, %+v", err, snap.Diagram.Components)
+	}
+	if _, ok := snap.Positions["c:store"]; !ok {
+		t.Error("Split lost store's own place")
+	}
+	if _, ok := snap.Positions[merged]; ok {
+		t.Error("Split kept the merged box's place")
+	}
+	snap, _ = s.ResetLayout()
+	if snap.Positions == nil || len(snap.Positions) != 0 {
+		t.Errorf("after ResetLayout, positions = %v, want {}", snap.Positions)
+	}
+
+	// A new import starts with no edits.
+	_ = s.Move("c:store", 1, 1)
+	_, _ = s.Merge([]string{"c:store", "c:store/sub"})
+	if _, err := s.ImportFolder(context.Background(), goRepo(t)); err != nil {
+		t.Fatal(err)
+	}
+	snap, _ = s.Extract(context.Background())
+	if box(snap, merged) != nil || len(snap.Positions) != 0 {
+		t.Error("a new import kept the old edits")
 	}
 }
 

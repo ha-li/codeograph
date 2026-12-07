@@ -1,4 +1,5 @@
 import { Stat } from './Stat';
+import { EdgeKind } from '../../bindings/github.com/ha-li/codeograph/internal/extract';
 import { count, isExternal, KINDS } from '../labels';
 import type { Component, Diagram } from '../pipeline';
 
@@ -72,8 +73,8 @@ function DiagramView({ diagram }: { diagram: Diagram }) {
   for (const l of links) {
     const to = byId.get(l.to);
     if (!to) continue;
-    const u = uses.get(l.from) ?? { components: [], libraries: [] };
-    (isExternal(to) ? u.libraries : u.components).push(to.name);
+    const u = uses.get(l.from) ?? { components: [], calls: [], libraries: [] };
+    (l.kind === EdgeKind.EdgeCall ? u.calls : isExternal(to) ? u.libraries : u.components).push(to.name);
     uses.set(l.from, u);
   }
   const internal = components.filter((c) => !isExternal(c)).length;
@@ -109,9 +110,13 @@ function DiagramView({ diagram }: { diagram: Diagram }) {
   );
 }
 
-/** What a component uses, split into the repository's own and outside code. */
+/**
+ * What a component uses, split into the repository's own code it imports,
+ * the Go packages it calls from the frontend, and outside code.
+ */
 interface Uses {
   components: string[];
+  calls: string[];
   libraries: string[];
 }
 
@@ -124,7 +129,10 @@ function ComponentRow({ c, uses }: { c: Component; uses?: Uses }) {
       {detail && <span className="usage-count">{detail}</span>}
       {uses && (
         <span className="component-uses">
-          uses {uses.components.join(', ')}
+          {uses.calls.length > 0 && `calls ${uses.calls.join(', ')}`}
+          {uses.calls.length > 0 && uses.components.length + uses.libraries.length > 0 && '; '}
+          {uses.components.length + uses.libraries.length > 0 && 'uses '}
+          {uses.components.join(', ')}
           {uses.components.length > 0 && uses.libraries.length > 0 && ' and '}
           {uses.libraries.length > 0 && (
             <span className="component-libs" title={uses.libraries.join('\n')}>

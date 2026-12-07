@@ -36,6 +36,10 @@ const (
 // nodeBuiltins are Node.js modules that may be imported without "node:".
 // They are part of the platform, like Go's standard library, so they are
 // left out of the graph.
+// tsExtensions are tried, in order, for an import that leaves out a file's
+// extension: "./App" for App.tsx.
+const tsExtensions = ".ts .tsx .js .jsx .mjs .cjs .mts .cts"
+
 const nodeBuiltins = "assert buffer child_process crypto events fs http https net os path process querystring readline stream string_decoder timers tls url util worker_threads zlib"
 
 // extractTS adds the repository's TypeScript and JavaScript modules and
@@ -43,12 +47,15 @@ const nodeBuiltins = "assert buffer child_process crypto events fs http https ne
 func extractTS(ctx context.Context, repo *importer.Repo, b *builder) error {
 	var files []importer.File
 	dirs := map[string]bool{}
+	paths := map[string]bool{}
 	for _, f := range repo.Files {
 		if isTSSource(f.Path) {
 			files = append(files, f)
 			dirs[path.Dir(f.Path)] = true
+			paths[f.Path] = true
 		}
 	}
+	extensions := strings.Fields(tsExtensions)
 	if len(files) == 0 {
 		return nil
 	}
@@ -79,6 +86,8 @@ func extractTS(ctx context.Context, repo *importer.Repo, b *builder) error {
 		dir := path.Dir(f.Path)
 		from := b.tsModule(dir, repo.Name)
 		from.Files++
+		source := &SourceFile{Path: f.Path, Node: from.ID}
+		b.sources[f.Path] = source
 
 		src := comments.ReplaceAll(data, nil)
 		for _, re := range patterns {
@@ -86,6 +95,9 @@ func extractTS(ctx context.Context, repo *importer.Repo, b *builder) error {
 				spec := string(m[1])
 				if target, ok := resolveRelative(dir, spec, dirs); ok {
 					b.edge(from.ID, b.tsModule(target, repo.Name).ID)
+					if file, ok := resolveFile(dir, spec, paths, extensions); ok && file != f.Path {
+						source.Imports = append(source.Imports, file)
+					}
 				} else if pkg := npmPackage(spec, builtins); pkg != "" && npmName.MatchString(pkg) {
 					b.edge(from.ID, b.node("npm:"+pkg, pkg, "", KindExternal, LangTypeScript).ID)
 				}
@@ -110,7 +122,49 @@ func isTSSource(p string) bool {
 
 // tsModule returns the node for the module in folder dir.
 func (b *builder) tsModule(dir, repoName string) *Node {
-	return b.node("ts:"+dir, displayName(dir, repoName), dir, KindPackage, LangTypeScript)
+	return b.node(tsID(dir), displayName(dir, repoName), dir, KindPackage, LangTypeScript)
+}
+
+// tsID is the node ID of the TypeScript module in folder dir.
+func tsID(dir string) string {
+	return "ts:" + dir
+}
+
+// isRelative reports whether an import specifier is a relative path.
+func isRelative(spec string) bool {
+	return strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../") || spec == "." || spec == ".."
+}
+
+// resolveFile resolves a relative import from folder dir to the source file
+// it loads, as bundlers do: the path as written, then with each extension,
+// then a ".js" path's TypeScript twin ("./x.js" for x.ts), then the
+// folder's index file. It reports false when no source file matches, as
+// for a stylesheet.
+func resolveFile(dir, spec string, files map[string]bool, extensions []string) (string, bool) {
+	if !isRelative(spec) {
+		return "", false
+	}
+	target := path.Join(dir, spec)
+	if target == ".." || strings.HasPrefix(target, "../") {
+		return "", false
+	}
+	if files[target] {
+		return target, true
+	}
+	stems := []string{target}
+	switch ext := path.Ext(target); ext {
+	case ".js", ".jsx", ".mjs", ".cjs":
+		stems = append(stems, strings.TrimSuffix(target, ext))
+	}
+	stems = append(stems, path.Join(target, "index"))
+	for _, stem := range stems {
+		for _, ext := range extensions {
+			if files[stem+ext] {
+				return stem + ext, true
+			}
+		}
+	}
+	return "", false
 }
 
 // resolveRelative resolves a relative import ("./x", "../y") from folder dir
@@ -119,7 +173,7 @@ func (b *builder) tsModule(dir, repoName string) *Node {
 // It reports false for imports that are not relative or lead outside the
 // repository.
 func resolveRelative(dir, spec string, dirs map[string]bool) (string, bool) {
-	if !strings.HasPrefix(spec, "./") && !strings.HasPrefix(spec, "../") && spec != "." && spec != ".." {
+	if !isRelative(spec) {
 		return "", false
 	}
 	target := path.Join(dir, spec)

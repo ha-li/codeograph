@@ -10,7 +10,11 @@ type Present<T> = { [K in keyof T]: NonNullable<T[K]> };
 export type RepoSummary = Present<go.RepoSummary>;
 export type ExtractSummary = Present<go.ExtractSummary>;
 export type Usage = go.Usage;
-export type Component = Present<go.Component>;
+export type Source = Present<go.Source>;
+export type Position = go.Position;
+export type Component = Omit<Present<go.Component>, 'sources'> & { sources: Source[] };
+/** Where the user put boxes, by component ID. */
+export type Positions = Record<string, Position>;
 export type Link = go.Link;
 export type Diagram = Omit<Present<go.Diagram>, 'components'> & { components: Component[] };
 
@@ -20,6 +24,7 @@ export interface Snapshot {
   repo: RepoSummary | null;
   extract: ExtractSummary | null;
   diagram: Diagram | null;
+  positions: Positions;
 }
 
 /** Converts a snapshot from Go, replacing any null list with []. */
@@ -37,6 +42,9 @@ export function normalize(s: go.Snapshot): Snapshot {
       mostUsed: s.extract.mostUsed ?? [],
       topExternals: s.extract.topExternals ?? [],
     },
+    positions: Object.fromEntries(
+      Object.entries(s.positions ?? {}).flatMap(([id, p]) => (p ? [[id, p]] : [])),
+    ),
     diagram: s.diagram && {
       ...s.diagram,
       links: s.diagram.links ?? [],
@@ -44,6 +52,8 @@ export function normalize(s: go.Snapshot): Snapshot {
         ...c,
         languages: c.languages ?? [],
         packages: c.packages ?? [],
+        sources: (c.sources ?? []).map((f) => ({ ...f, imports: f.imports ?? [], calls: f.calls ?? [] })),
+        members: c.members ?? [],
       })),
     },
   };
