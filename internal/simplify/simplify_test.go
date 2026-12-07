@@ -67,7 +67,7 @@ func TestCollapseByFolder(t *testing.T) {
 	}
 	// "src" is a wrapper but not the last folder, so frontend/src is
 	// "frontend".
-	if c := component(d, "c:frontend"); c == nil || !reflect.DeepEqual(c.Languages, []string{"typescript"}) {
+	if c := component(d, "c:frontend"); c == nil || !reflect.DeepEqual(c.Languages, []extract.Language{extract.LangTypeScript}) {
 		t.Errorf("frontend = %+v", c)
 	}
 	// app's two imports of importer packages merge; the import inside

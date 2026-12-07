@@ -5,9 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	extracttile "github.com/ha-li/codeograph/internal/extract/tile"
-	importtile "github.com/ha-li/codeograph/internal/importer/tile"
-	simplifytile "github.com/ha-li/codeograph/internal/simplify/tile"
+	pipelinetile "github.com/ha-li/codeograph/internal/pipeline/tile"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -21,20 +19,14 @@ type Codeograph struct {
 // frontend (frontend/dist).
 func New(assets fs.FS) *Codeograph {
 	c := &Codeograph{}
-	// Each stage hands its result to the next: import -> extract ->
-	// simplify.
-	simplification, setGraph := simplifytile.New()
-	extraction, setRepo := extracttile.New(setGraph)
-	imports := importtile.New(c.cacheDir(), c.chooseFolder, setRepo)
+	pipeline := pipelinetile.New(c.cacheDir(), c.chooseFolder)
 
 	c.wails = application.New(application.Options{
 		Name:        c.Name(),
 		Description: c.Description(),
 		Services: []application.Service{
 			application.NewService(&AppTile{app: c}),
-			application.NewService(imports),
-			application.NewService(extraction),
-			application.NewService(simplification),
+			application.NewService(pipeline),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

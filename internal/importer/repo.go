@@ -27,6 +27,12 @@ type Repo struct {
 	closeErr  error
 }
 
+// NewRepo returns a Repo for files already on disk under root. Close calls
+// cleanup, if it is not nil, once.
+func NewRepo(name, root, source string, files []File, cleanup func() error) *Repo {
+	return &Repo{Name: name, Root: root, Source: source, Files: files, cleanup: cleanup}
+}
+
 // Close releases the repository: a clone is deleted, a local folder is left
 // alone. It is safe to call more than once, and on a nil Repo.
 func (r *Repo) Close() error {

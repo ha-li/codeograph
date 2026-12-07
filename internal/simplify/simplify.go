@@ -75,7 +75,7 @@ type Component struct {
 	Name string
 	Kind Kind
 	// Languages are the languages of the component's packages, sorted.
-	Languages []string
+	Languages []extract.Language
 	// Packages are the names of the packages in the component, sorted.
 	Packages []string
 	// Files is how many of the repository's files are in the component.
@@ -189,7 +189,7 @@ func autoDepth(g *extract.Graph, wrappers map[string]bool, maxD, limit int) int 
 // edges into links.
 func collapse(g *extract.Graph, wrappers map[string]bool, depth int) *Diagram {
 	comps := map[string]*Component{}
-	langs := map[string]map[string]bool{}
+	langs := map[string]map[extract.Language]bool{}
 	of := map[string]string{} // node ID -> component ID
 
 	for _, n := range g.Nodes {
@@ -204,9 +204,9 @@ func collapse(g *extract.Graph, wrappers map[string]bool, depth int) *Diagram {
 		if !ok {
 			c = &Component{ID: id, Name: name, Kind: kind}
 			comps[id] = c
-			langs[id] = map[string]bool{}
+			langs[id] = map[extract.Language]bool{}
 		}
-		langs[id][string(n.Language)] = true
+		langs[id][n.Language] = true
 		c.Files += n.Files
 		if n.Kind == extract.KindPackage {
 			c.Packages = append(c.Packages, n.Name)
@@ -229,7 +229,7 @@ func collapse(g *extract.Graph, wrappers map[string]bool, depth int) *Diagram {
 		for l := range langs[id] {
 			c.Languages = append(c.Languages, l)
 		}
-		sort.Strings(c.Languages)
+		slices.Sort(c.Languages)
 		slices.Sort(c.Packages)
 		c.Packages = slices.Compact(c.Packages)
 		d.Components = append(d.Components, *c)

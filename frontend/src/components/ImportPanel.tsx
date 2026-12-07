@@ -1,68 +1,54 @@
-import { useEffect, useRef, useState } from 'react';
-import { CancelError, type CancellablePromise } from '@wailsio/runtime';
-import { ImportTile, type RepoSummary } from '../../bindings/github.com/ha-li/codeograph/internal/importer/tile';
+import { useState } from 'react';
+import { count } from '../labels';
+import type { RepoSummary } from '../pipeline';
 
 type Mode = 'folder' | 'url';
-
-type Status =
-  | { kind: 'idle' }
-  | { kind: 'running' }
-  | { kind: 'error'; message: string };
 
 interface Props {
   /** The current repository, if one has been imported. */
   repo: RepoSummary | null;
-  onImported: (repo: RepoSummary) => void;
+  /** An import is running. */
+  running: boolean;
+  /** Another step is running, so an import cannot start. */
+  busy: boolean;
+  /** Why the last import failed, if it did. */
+  error: { message: string } | null;
+  onImportFolder: (folder: string) => void;
+  onImportURL: (url: string, branch: string) => void;
+  /** Opens the folder picker: the chosen folder, or "" if cancelled. */
+  onChooseFolder: () => Promise<string>;
+  onCancel: () => void;
   /** Moves on to the next stage, shown once a repository is imported. */
-  onContinue?: () => void;
+  onContinue: () => void;
 }
 
 /** The Import stage: choose a local folder or a repository URL, then import it. */
-export function ImportPanel({ repo, onImported, onContinue }: Props) {
+export function ImportPanel(props: Props) {
+  const { repo, running, busy, error, onCancel, onContinue } = props;
+  // The form is the user's draft, not pipeline state.
   const [mode, setMode] = useState<Mode>('url');
   const [folder, setFolder] = useState('');
   const [url, setUrl] = useState('');
   const [branch, setBranch] = useState('');
-  const [status, setStatus] = useState<Status>({ kind: 'idle' });
-  const call = useRef<CancellablePromise<unknown> | null>(null);
+  // Switching between URL and folder hides the error from the last attempt.
+  const [dismissed, setDismissed] = useState<Props['error']>(null);
 
-  // Cancel a running import if the panel goes away.
-  useEffect(() => () => { call.current?.cancel(); }, []);
-
-  const running = status.kind === 'running';
   const ready = mode === 'folder' ? folder !== '' : url.trim() !== '';
+  const shownError = error !== dismissed ? error : null;
 
   const chooseFolder = async () => {
-    try {
-      const chosen = await ImportTile.ChooseFolder();
-      if (chosen) {
-        setFolder(chosen);
-        setStatus({ kind: 'idle' });
-      }
-    } catch (err) {
-      setStatus({ kind: 'error', message: errorMessage(err) });
+    const chosen = await props.onChooseFolder();
+    if (chosen) {
+      setFolder(chosen);
+      setDismissed(error);
     }
   };
 
-  const runImport = async () => {
-    if (!ready || running) return;
-    const promise = mode === 'folder'
-      ? ImportTile.ImportFolder(folder)
-      : ImportTile.ImportURL(url.trim(), branch.trim());
-    call.current = promise;
-    setStatus({ kind: 'running' });
-    try {
-      const summary = await promise;
-      if (summary) onImported(summary);
-      setStatus({ kind: 'idle' });
-    } catch (err) {
-      setStatus(err instanceof CancelError ? { kind: 'idle' } : { kind: 'error', message: errorMessage(err) });
-    } finally {
-      call.current = null;
-    }
+  const runImport = () => {
+    if (!ready || running || busy) return;
+    if (mode === 'folder') props.onImportFolder(folder);
+    else props.onImportURL(url, branch);
   };
-
-  const cancel = () => { call.current?.cancel(); };
 
   return (
     <div className="import-panel">
@@ -75,7 +61,7 @@ export function ImportPanel({ repo, onImported, onContinue }: Props) {
             aria-checked={mode === m}
             className={'segment' + (mode === m ? ' is-selected' : '')}
             disabled={running}
-            onClick={() => { setMode(m); setStatus({ kind: 'idle' }); }}
+            onClick={() => { setMode(m); setDismissed(error); }}
           >
             {m === 'url' ? 'URL' : 'Folder'}
           </button>
@@ -139,20 +125,20 @@ export function ImportPanel({ repo, onImported, onContinue }: Props) {
                 <span className="spinner" aria-hidden="true" />
                 {mode === 'url' ? 'Cloning…' : 'Reading files…'}
               </span>
-              <button type="button" className="btn-secondary" onClick={cancel}>Cancel</button>
+              <button type="button" className="btn-secondary" onClick={onCancel}>Cancel</button>
             </>
           ) : (
-            <button type="submit" className="btn-primary" disabled={!ready}>Import</button>
+            <button type="submit" className="btn-primary" disabled={!ready || busy}>Import</button>
           )}
         </div>
       </form>
 
-      {status.kind === 'error' && (
-        <p className="import-error" role="alert">{status.message}</p>
+      {shownError && (
+        <p className="import-error" role="alert">{shownError.message}</p>
       )}
 
       {repo && !running && <RepoSummaryView repo={repo} />}
-      {repo && !running && onContinue && (
+      {repo && !running && (
         <div className="import-actions">
           <button type="button" className="btn-primary" onClick={onContinue}>Continue to Extract</button>
         </div>
@@ -167,7 +153,7 @@ function RepoSummaryView({ repo }: { repo: RepoSummary }) {
       <div className="repo-head">
         <span className="repo-name">{repo.name}</span>
         <span className="repo-stats">
-          {repo.fileCount.toLocaleString()} {repo.fileCount === 1 ? 'file' : 'files'} · {formatBytes(repo.totalBytes)}
+          {count(repo.fileCount, 'file')} · {formatBytes(repo.totalBytes)}
         </span>
       </div>
       <div className="repo-source" title={repo.source}>{repo.source}</div>
@@ -191,11 +177,6 @@ function CountList({ title, counts }: { title: string; counts: RepoSummary['topF
       </ul>
     </div>
   );
-}
-
-function errorMessage(err: unknown): string {
-  if (err instanceof Error && err.message) return err.message;
-  return String(err);
 }
 
 function formatBytes(n: number): string {

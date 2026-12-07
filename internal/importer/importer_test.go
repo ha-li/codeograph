@@ -135,11 +135,46 @@ func TestImportURLWithoutGit(t *testing.T) {
 
 func TestImportRejectsEmptyInput(t *testing.T) {
 	imp, _ := newFake(t)
-	if _, err := imp.ImportFolder(context.Background(), " "); err == nil {
-		t.Error("ImportFolder(\" \"): want error")
+	if _, err := imp.ImportFolder(context.Background(), " "); err == nil || err.Error() != "choose a folder to import" {
+		t.Errorf("ImportFolder(\" \") = %v, want choose-a-folder", err)
 	}
-	if _, err := imp.ImportURL(context.Background(), " ", CloneOptions{}); err == nil {
-		t.Error("ImportURL(\" \"): want error")
+	if _, err := imp.ImportURL(context.Background(), " ", CloneOptions{}); err == nil || err.Error() != "enter a repository URL" {
+		t.Errorf("ImportURL(\" \") = %v, want enter-a-URL", err)
+	}
+	// An empty URL is reported as such even when git is missing.
+	noGit := &Importer{gitErr: errors.New("not found")}
+	if _, err := noGit.ImportURL(context.Background(), "", CloneOptions{}); err == nil || err.Error() != "enter a repository URL" {
+		t.Errorf("ImportURL without git = %v, want enter-a-URL", err)
+	}
+}
+
+func TestImportTrimsInput(t *testing.T) {
+	imp, fake := newFake(t)
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.go"), []byte("package a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := imp.ImportFolder(context.Background(), "  "+root+"\n")
+	if err != nil || repo.Root != root {
+		t.Fatalf("ImportFolder with spaces = %v, %v; want root %s", repo, err, root)
+	}
+	repo, err = imp.ImportURL(context.Background(), " https://github.com/o/r ", CloneOptions{Branch: " dev "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = repo.Close() }()
+	if fake.branch != "dev" || repo.Source != "https://github.com/o/r" {
+		t.Errorf("branch = %q source = %q, want trimmed", fake.branch, repo.Source)
+	}
+}
+
+func TestNewRepoCloseRunsCleanupOnce(t *testing.T) {
+	calls := 0
+	repo := NewRepo("r", t.TempDir(), "src", nil, func() error { calls++; return nil })
+	_ = repo.Close()
+	_ = repo.Close()
+	if calls != 1 {
+		t.Errorf("cleanup ran %d times, want 1", calls)
 	}
 }
 

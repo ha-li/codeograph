@@ -1,61 +1,34 @@
-import { useEffect, useRef, useState } from 'react';
 import { Stat } from './Stat';
-import { SimplifyTile, type Component, type Diagram } from '../../bindings/github.com/ha-li/codeograph/internal/simplify/tile';
+import { count, isExternal, KINDS } from '../labels';
+import type { Component, Diagram } from '../pipeline';
 
 interface Props {
-  /** Whether the extract stage has produced a graph to simplify. */
-  extracted: boolean;
-  /** The current diagram, if one has been built. */
+  /** The simplified graph, once the repository is extracted. */
   diagram: Diagram | null;
-  onSimplified: (diagram: Diagram) => void;
-  /** Moves on to the next stage, shown once there is a diagram. */
-  onContinue?: () => void;
+  /** The detail level is being changed. */
+  running: boolean;
+  /** Another step is running, so the detail level cannot change. */
+  busy: boolean;
+  /** Why the last change of detail level failed, if it did. */
+  error: { message: string } | null;
+  onSetDetail: (detail: number) => void;
+  /** Moves on to the next stage, shown once there is something to draw. */
+  onContinue: () => void;
 }
 
-const KIND_SECTIONS: { kind: string; title: string; hint: string }[] = [
-  { kind: 'entry', title: 'Entry points', hint: 'Where the program starts.' },
-  { kind: 'module', title: 'Modules', hint: 'Parts of the code.' },
-  { kind: 'library', title: 'Shared libraries', hint: 'Used by two or more components.' },
-  { kind: 'external', title: 'External libraries', hint: 'Code from outside the repository.' },
-];
-
 /**
- * The Simplify stage: collapse the extracted packages into components at a
- * chosen detail level. Remount it (with a new key) after each extraction; it
- * builds the automatic diagram when it mounts.
+ * The Simplify stage: the extracted packages collapsed into components at a
+ * detail level. The diagram is built when the repository is extracted; this
+ * panel changes its detail level.
  */
-export function SimplifyPanel({ extracted, diagram, onSimplified, onContinue }: Props) {
-  const [error, setError] = useState<string | null>(null);
-  // Automatic (0) until the user picks a level.
-  const [level, setLevel] = useState(0);
-  const latest = useRef(0);
-
-  const run = async (depth: number) => {
-    const call = ++latest.current;
-    setLevel(depth);
-    try {
-      const result = await SimplifyTile.Simplify(depth);
-      // A slower, earlier call must not overwrite a newer one.
-      if (call !== latest.current) return;
-      if (result) onSimplified(result);
-      setError(null);
-    } catch (err) {
-      if (call === latest.current) setError(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  useEffect(() => {
-    if (extracted) run(0);
-    // Runs once per mount: the parent remounts this panel for each graph.
-  }, []);
-
-  if (!extracted) {
+export function SimplifyPanel({ diagram, running, busy, error, onSetDetail, onContinue }: Props) {
+  if (!diagram) {
     return <p className="page-text">Extract the repository first, then simplify its dependencies into components here.</p>;
   }
 
   return (
     <div className="simplify-panel">
-      {diagram && diagram.maxDepth > 1 && (
+      {diagram.maxDepth > 1 && (
         <div className="simplify-head">
           <span className="field-label" id="detail-label">Detail</span>
           <div className="segmented" role="radiogroup" aria-labelledby="detail-label">
@@ -64,10 +37,11 @@ export function SimplifyPanel({ extracted, diagram, onSimplified, onContinue }: 
                 key={d}
                 type="button"
                 role="radio"
-                aria-checked={level === d}
-                className={'segment' + (level === d ? ' is-selected' : '')}
-                title={d === 0 ? `Automatic (level ${diagram.depth})` : `${d} folder level${d === 1 ? '' : 's'}`}
-                onClick={() => run(d)}
+                aria-checked={diagram.detail === d}
+                className={'segment' + (diagram.detail === d ? ' is-selected' : '')}
+                title={d === 0 ? `Automatic (level ${diagram.depth})` : count(d, 'folder level')}
+                disabled={busy || running}
+                onClick={() => onSetDetail(d)}
               >
                 {d === 0 ? 'Auto' : d}
               </button>
@@ -76,22 +50,20 @@ export function SimplifyPanel({ extracted, diagram, onSimplified, onContinue }: 
         </div>
       )}
 
-      {error && <p className="import-error" role="alert">{error}</p>}
+      {error && <p className="import-error" role="alert">{error.message}</p>}
 
-      {diagram && onContinue && (diagram.components ?? []).length > 0 && (
+      {diagram.components.length > 0 && (
         <div className="import-actions">
           <button type="button" className="btn-primary" onClick={onContinue}>Continue to Render</button>
         </div>
       )}
-      {diagram && <DiagramView diagram={diagram} />}
+      <DiagramView diagram={diagram} />
     </div>
   );
 }
 
 function DiagramView({ diagram }: { diagram: Diagram }) {
-  // Go sends [] for empty lists, but the generated types allow null.
-  const components = diagram.components ?? [];
-  const links = diagram.links ?? [];
+  const { components, links } = diagram;
   if (components.length === 0) {
     return <p className="page-text extract-empty">There is nothing to simplify: no packages were extracted.</p>;
   }
@@ -101,13 +73,13 @@ function DiagramView({ diagram }: { diagram: Diagram }) {
     const to = byId.get(l.to);
     if (!to) continue;
     const u = uses.get(l.from) ?? { components: [], libraries: [] };
-    (to.kind === 'external' ? u.libraries : u.components).push(to.name);
+    (isExternal(to) ? u.libraries : u.components).push(to.name);
     uses.set(l.from, u);
   }
-  const internal = components.filter((c) => c.kind !== 'external').length;
+  const internal = components.filter((c) => !isExternal(c)).length;
   const hidden = [
-    diagram.redundantLinks > 0 && `${diagram.redundantLinks} redundant ${plural(diagram.redundantLinks, 'link')}`,
-    diagram.hiddenExternals > 0 && `${diagram.hiddenExternals} less-used ${plural(diagram.hiddenExternals, 'library', 'libraries')}`,
+    diagram.redundantLinks > 0 && count(diagram.redundantLinks, 'redundant link'),
+    diagram.hiddenExternals > 0 && count(diagram.hiddenExternals, 'less-used library', 'less-used libraries'),
   ].filter(Boolean);
 
   return (
@@ -118,7 +90,7 @@ function DiagramView({ diagram }: { diagram: Diagram }) {
         <Stat label="Libraries" value={components.length - internal} />
       </dl>
       {hidden.length > 0 && <p className="extract-note">Hidden to keep the diagram readable: {hidden.join(' and ')}.</p>}
-      {KIND_SECTIONS.map(({ kind, title, hint }) => {
+      {KINDS.map(({ kind, title, hint }) => {
         const items = components.filter((c) => c.kind === kind);
         if (items.length === 0) return null;
         return (
@@ -144,10 +116,8 @@ interface Uses {
 }
 
 function ComponentRow({ c, uses }: { c: Component; uses?: Uses }) {
-  const packages = c.packages ?? [];
-  const detail = c.kind === 'external'
-    ? null
-    : `${c.files} ${plural(c.files, 'file')} · ${packages.length} ${plural(packages.length, 'package')}`;
+  const { packages } = c;
+  const detail = isExternal(c) ? null : `${count(c.files, 'file')} · ${count(packages.length, 'package')}`;
   return (
     <li className="component-row" title={packages.length > 0 ? packages.join('\n') : c.name}>
       <span className="component-name">{c.name}</span>
@@ -158,15 +128,11 @@ function ComponentRow({ c, uses }: { c: Component; uses?: Uses }) {
           {uses.components.length > 0 && uses.libraries.length > 0 && ' and '}
           {uses.libraries.length > 0 && (
             <span className="component-libs" title={uses.libraries.join('\n')}>
-              {uses.libraries.length} {plural(uses.libraries.length, 'library', 'libraries')}
+              {count(uses.libraries.length, 'library', 'libraries')}
             </span>
           )}
         </span>
       )}
     </li>
   );
-}
-
-function plural(n: number, one: string, many = one + 's'): string {
-  return n === 1 ? one : many;
 }

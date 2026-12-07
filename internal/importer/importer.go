@@ -50,40 +50,40 @@ func New(cloneDir string, opts Options) *Importer {
 	return imp
 }
 
-// ImportFolder imports the repository in a local folder. Closing the
-// returned Repo leaves the folder alone.
+// ImportFolder imports the repository in a local folder. Surrounding
+// spaces are ignored. Closing the returned Repo leaves the folder alone.
 func (imp *Importer) ImportFolder(ctx context.Context, folder string) (*Repo, error) {
-	if strings.TrimSpace(folder) == "" {
-		return nil, errors.New("no folder given")
+	folder = strings.TrimSpace(folder)
+	if folder == "" {
+		return nil, errors.New("choose a folder to import")
 	}
 	return scan(ctx, folder, imp.opts)
 }
 
-// ImportURL clones the repository at rawURL and imports the clone. Closing
-// the returned Repo deletes the clone.
+// ImportURL clones the repository at rawURL and imports the clone.
+// Surrounding spaces in the URL and branch are ignored. Closing the returned
+// Repo deletes the clone.
 func (imp *Importer) ImportURL(ctx context.Context, rawURL string, opts CloneOptions) (*Repo, error) {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return nil, errors.New("enter a repository URL")
+	}
 	if imp.git == nil {
 		return nil, fmt.Errorf("%w: %v", ErrGitUnavailable, imp.gitErr)
 	}
-	if strings.TrimSpace(rawURL) == "" {
-		return nil, errors.New("no repository URL given")
-	}
 
-	dir, err := imp.git.Clone(ctx, rawURL, git.CloneOptions{Branch: opts.Branch})
+	dir, err := imp.git.Clone(ctx, rawURL, git.CloneOptions{Branch: strings.TrimSpace(opts.Branch)})
 	if err != nil {
 		return nil, err
 	}
 	remove := func() error { return imp.git.Remove(dir) }
 
-	repo, err := scan(ctx, dir, imp.opts)
+	scanned, err := scan(ctx, dir, imp.opts)
 	if err != nil {
 		_ = remove()
 		return nil, err
 	}
-	repo.Name = git.RepoName(rawURL)
-	repo.Source = git.Redact(rawURL)
-	repo.cleanup = remove
-	return repo, nil
+	return NewRepo(git.RepoName(rawURL), scanned.Root, git.Redact(rawURL), scanned.Files, remove), nil
 }
 
 // Prune deletes every clone in the clone folder, such as those left by an

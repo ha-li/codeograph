@@ -1,60 +1,32 @@
-import { useEffect, useRef, useState } from 'react';
-import { CancelError, type CancellablePromise } from '@wailsio/runtime';
 import { Stat } from './Stat';
-import { ExtractTile, type Summary, type Usage } from '../../bindings/github.com/ha-li/codeograph/internal/extract/tile';
-
-type Status =
-  | { kind: 'idle' }
-  | { kind: 'running' }
-  | { kind: 'error'; message: string };
+import { count, languageName } from '../labels';
+import type { ExtractSummary, Usage } from '../pipeline';
 
 interface Props {
   /** The imported repository's name, or null if nothing is imported. */
   repoName: string | null;
-  /** The extraction result for this repository, if it has run. */
-  summary: Summary | null;
-  onExtracted: (summary: Summary) => void;
-  /** Moves on to the next stage, shown once the repository is extracted. */
-  onContinue?: () => void;
+  /** The extraction of this repository, if it has run. */
+  summary: ExtractSummary | null;
+  /** An extraction is running. */
+  running: boolean;
+  /** Another step is running, so an extraction cannot start. */
+  busy: boolean;
+  /** Why the last extraction failed, if it did. */
+  error: { message: string } | null;
+  onExtract: () => void;
+  onCancel: () => void;
+  /** Moves on to the next stage, shown once something was extracted. */
+  onContinue: () => void;
 }
-
-const LANGUAGE_NAMES: Record<string, string> = {
-  go: 'Go',
-  typescript: 'TypeScript / JavaScript',
-};
 
 /**
  * The Extract stage: read the imported repository's imports into a
- * dependency graph and summarise it. Remount it (with a new key) when the
- * repository changes; unmounting cancels a running extraction.
+ * dependency graph and summarise it.
  */
-export function ExtractPanel({ repoName, summary, onExtracted, onContinue }: Props) {
-  const [status, setStatus] = useState<Status>({ kind: 'idle' });
-  const call = useRef<CancellablePromise<unknown> | null>(null);
-
-  useEffect(() => () => { call.current?.cancel(); }, []);
-
+export function ExtractPanel({ repoName, summary, running, busy, error, onExtract, onCancel, onContinue }: Props) {
   if (!repoName) {
     return <p className="page-text">Import a repository first, then extract its dependencies here.</p>;
   }
-
-  const running = status.kind === 'running';
-
-  const run = async () => {
-    if (running) return;
-    const promise = ExtractTile.Extract();
-    call.current = promise;
-    setStatus({ kind: 'running' });
-    try {
-      const result = await promise;
-      if (result) onExtracted(result);
-      setStatus({ kind: 'idle' });
-    } catch (err) {
-      setStatus(err instanceof CancelError ? { kind: 'idle' } : { kind: 'error', message: errorMessage(err) });
-    } finally {
-      call.current = null;
-    }
-  };
 
   return (
     <div className="extract-panel">
@@ -69,20 +41,20 @@ export function ExtractPanel({ repoName, summary, onExtracted, onContinue }: Pro
                 <span className="spinner" aria-hidden="true" />
                 Reading imports…
               </span>
-              <button type="button" className="btn-secondary" onClick={() => call.current?.cancel()}>Cancel</button>
+              <button type="button" className="btn-secondary" onClick={onCancel}>Cancel</button>
             </>
           ) : (
-            <button type="button" className="btn-primary" onClick={run}>
+            <button type="button" className="btn-primary" onClick={onExtract} disabled={busy}>
               {summary ? 'Extract again' : 'Extract'}
             </button>
           )}
         </div>
       </div>
 
-      {status.kind === 'error' && <p className="import-error" role="alert">{status.message}</p>}
+      {error && <p className="import-error" role="alert">{error.message}</p>}
 
       {summary && !running && <SummaryView summary={summary} />}
-      {summary && !running && onContinue && (summary.languages?.length ?? 0) > 0 && (
+      {summary && !running && summary.languages.length > 0 && (
         <div className="import-actions">
           <button type="button" className="btn-primary" onClick={onContinue}>Continue to Simplify</button>
         </div>
@@ -91,8 +63,8 @@ export function ExtractPanel({ repoName, summary, onExtracted, onContinue }: Pro
   );
 }
 
-function SummaryView({ summary }: { summary: Summary }) {
-  const languages = summary.languages ?? [];
+function SummaryView({ summary }: { summary: ExtractSummary }) {
+  const languages = summary.languages;
   if (languages.length === 0) {
     return (
       <p className="page-text extract-empty">
@@ -112,7 +84,7 @@ function SummaryView({ summary }: { summary: Summary }) {
         <ul className="chips">
           {languages.map((l) => (
             <li key={l.language} className="chip">
-              {LANGUAGE_NAMES[l.language] ?? l.language} <span className="chip-count">{l.files} files</span>
+              {languageName(l.language)} <span className="chip-count">{count(l.files, 'file')}</span>
             </li>
           ))}
         </ul>
@@ -121,15 +93,15 @@ function SummaryView({ summary }: { summary: Summary }) {
       <UsageList title="Top libraries" items={summary.topExternals} />
       {summary.skipped > 0 && (
         <p className="extract-note">
-          {summary.skipped} {summary.skipped === 1 ? 'file was' : 'files were'} skipped: too large, unreadable or not valid code.
+          {count(summary.skipped, 'file was', 'files were')} skipped: too large, unreadable or not valid code.
         </p>
       )}
     </section>
   );
 }
 
-function UsageList({ title, items }: { title: string; items: Usage[] | null }) {
-  if (!items || items.length === 0) return null;
+function UsageList({ title, items }: { title: string; items: Usage[] }) {
+  if (items.length === 0) return null;
   return (
     <div className="usage">
       <span className="count-title">{title}</span>
@@ -145,9 +117,4 @@ function UsageList({ title, items }: { title: string; items: Usage[] | null }) {
       </ol>
     </div>
   );
-}
-
-function errorMessage(err: unknown): string {
-  if (err instanceof Error && err.message) return err.message;
-  return String(err);
 }

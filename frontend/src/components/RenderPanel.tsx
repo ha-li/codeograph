@@ -11,7 +11,8 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import type { Component, Diagram } from '../../bindings/github.com/ha-li/codeograph/internal/simplify/tile';
+import type { Component, Diagram } from '../pipeline';
+import { count, errorMessage, isExternal, kindLabel, KINDS, languageName } from '../labels';
 import { BOX_HEIGHT, boxMeta, layoutDiagram, type PlacedBox } from '../render/layout';
 
 interface Props {
@@ -20,13 +21,6 @@ interface Props {
   /** Called once the diagram is laid out and drawn. */
   onRendered: () => void;
 }
-
-const KINDS: { kind: string; label: string }[] = [
-  { kind: 'entry', label: 'Entry point' },
-  { kind: 'module', label: 'Module' },
-  { kind: 'library', label: 'Shared library' },
-  { kind: 'external', label: 'External library' },
-];
 
 type BoxData = { component: Component; dimmed: boolean; selected: boolean };
 type BoxNode = Node<BoxData, 'box'>;
@@ -57,12 +51,11 @@ export function RenderPanel({ diagram, onRendered }: Props) {
         setError(null);
         rendered.current();
       },
-      (err) => { if (current) setError(err instanceof Error ? err.message : String(err)); },
+      (err) => { if (current) setError(errorMessage(err)); },
     );
     return () => { current = false; };
   }, [diagram]);
 
-  // Go sends [] for empty lists, but the generated types allow null.
   const components = useMemo(() => diagram?.components ?? [], [diagram]);
   const links = useMemo(() => diagram?.links ?? [], [diagram]);
   const byId = useMemo(() => new Map(components.map((c) => [c.id, c])), [components]);
@@ -99,7 +92,8 @@ export function RenderPanel({ diagram, onRendered }: Props) {
   const edges: Edge[] = useMemo(() => {
     const maxImports = Math.max(1, ...links.map((l) => l.imports));
     return links.map((l, i) => {
-      const external = byId.get(l.to)?.kind === 'external';
+      const to = byId.get(l.to);
+      const external = to !== undefined && isExternal(to);
       const active = selected !== null && (l.from === selected || l.to === selected);
       const dimmed = selected !== null && !active;
       const color = active ? 'var(--accent)' : external ? '#9aaab0' : '#5b7f8a';
@@ -184,7 +178,7 @@ function ComponentBox({ data }: NodeProps<BoxNode>) {
     >
       <Handle type="target" position={Position.Left} className="arch-handle" isConnectable={false} />
       <span className="arch-name">{c.name}</span>
-      <span className="arch-meta">{boxMeta(c.kind, c.files)}</span>
+      <span className="arch-meta">{boxMeta(c)}</span>
       <Handle type="source" position={Position.Right} className="arch-handle" isConnectable={false} />
     </div>
   );
@@ -198,12 +192,11 @@ interface DetailsProps {
 }
 
 function Details({ c, diagram, byId, onClose }: DetailsProps) {
-  const links = diagram.links ?? [];
+  const { links } = diagram;
   const name = (id: string) => byId.get(id)?.name ?? id;
   const uses = links.filter((l) => l.from === c.id).map((l) => name(l.to)).sort();
   const usedBy = links.filter((l) => l.to === c.id).map((l) => name(l.from)).sort();
-  const packages = c.packages ?? [];
-  const kind = KINDS.find((k) => k.kind === c.kind)?.label ?? c.kind;
+  const { packages } = c;
 
   return (
     <aside className="render-details" aria-label={`${c.name} details`}>
@@ -213,9 +206,9 @@ function Details({ c, diagram, byId, onClose }: DetailsProps) {
         <button type="button" className="details-close" aria-label="Close details" onClick={onClose}>×</button>
       </div>
       <p className="details-kind">
-        {kind}
-        {c.kind !== 'external' && ` · ${c.files} ${c.files === 1 ? 'file' : 'files'}`}
-        {(c.languages ?? []).length > 0 && ` · ${(c.languages ?? []).map(languageName).join(', ')}`}
+        {kindLabel(c.kind)}
+        {!isExternal(c) && ` · ${count(c.files, 'file')}`}
+        {c.languages.length > 0 && ` · ${c.languages.map(languageName).join(', ')}`}
       </p>
       <DetailList title="Packages" items={packages} />
       <DetailList title="Uses" items={uses} />
@@ -237,8 +230,4 @@ function DetailList({ title, items }: { title: string; items: string[] }) {
       </ul>
     </div>
   );
-}
-
-function languageName(l: string): string {
-  return l === 'go' ? 'Go' : l === 'typescript' ? 'TypeScript / JavaScript' : l;
 }

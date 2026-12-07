@@ -72,10 +72,5 @@ func scan(ctx context.Context, root string, opts Options) (*Repo, error) {
 		return nil, err
 	}
 
-	return &Repo{
-		Name:   filepath.Base(abs),
-		Root:   abs,
-		Source: abs,
-		Files:  files,
-	}, nil
+	return NewRepo(filepath.Base(abs), abs, abs, files, nil), nil
 }

@@ -6,6 +6,11 @@
     --muted: #42626c;
     --accent: #17718c;         /* deep cerulean */
     --accent-2: #0e4d71;
+    /* Component roles in the diagram (labels in src/labels.ts). */
+    --kind-entry: #2f9e6e;
+    --kind-module: var(--accent);
+    --kind-library: #c08a1e;
+    --kind-external: #8a99a0;
     --glass: rgba(255, 255, 255, 0.32);
     --glass-strong: rgba(255, 255, 255, 0.5);
     --glass-border: rgba(255, 255, 255, 0.6);
@@ -644,10 +649,10 @@ body {
     color: var(--muted);
 }
 .kind-dot { width: 8px; height: 8px; border-radius: 50%; }
-.kind-entry { background: #2f9e6e; }
-.kind-module { background: var(--accent); }
-.kind-library { background: #c08a1e; }
-.kind-external { background: #8a99a0; }
+.kind-entry { background: var(--kind-entry); }
+.kind-module { background: var(--kind-module); }
+.kind-library { background: var(--kind-library); }
+.kind-external { background: var(--kind-external); }
 .component-list {
     display: flex;
     flex-direction: column;
@@ -706,10 +711,10 @@ body {
     transition: opacity 0.15s, box-shadow 0.15s;
     cursor: pointer;
 }
-.arch-box.box-entry { --box-color: #2f9e6e; }
-.arch-box.box-module { --box-color: var(--accent); }
-.arch-box.box-library { --box-color: #c08a1e; }
-.arch-box.box-external { --box-color: #8a99a0; background: #f4f7f8; border-style: dashed; border-left-style: solid; }
+.arch-box.box-entry { --box-color: var(--kind-entry); }
+.arch-box.box-module { --box-color: var(--kind-module); }
+.arch-box.box-library { --box-color: var(--kind-library); }
+.arch-box.box-external { --box-color: var(--kind-external); background: #f4f7f8; border-style: dashed; border-left-style: solid; }
 .arch-box.is-selected { box-shadow: 0 0 0 3px rgba(23, 113, 140, 0.35), 0 2px 8px rgba(20, 44, 52, 0.15); }
 .arch-box.is-dimmed { opacity: 0.3; }
 .arch-name {

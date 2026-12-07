@@ -1,4 +1,5 @@
-import type { Diagram } from '../../bindings/github.com/ha-li/codeograph/internal/simplify/tile';
+import { count, isExternal } from '../labels';
+import type { Component, Diagram } from '../pipeline';
 
 /** A component box placed by the layout. */
 export interface PlacedBox {
@@ -18,9 +19,8 @@ const NAME_FONT = '600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-
 const META_FONT = '11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
 /** The second line of a box: its size, or "library" for external ones. */
-export function boxMeta(kind: string, files: number): string {
-  if (kind === 'external') return 'library';
-  return `${files} ${files === 1 ? 'file' : 'files'}`;
+export function boxMeta(c: Pick<Component, 'kind' | 'files'>): string {
+  return isExternal(c) ? 'library' : count(c.files, 'file');
 }
 
 /**
@@ -31,8 +31,7 @@ export function boxMeta(kind: string, files: number): string {
  * up to a limit beyond which names are cut short.
  */
 export async function layoutDiagram(diagram: Diagram): Promise<Map<string, PlacedBox>> {
-  const components = diagram.components ?? [];
-  const links = diagram.links ?? [];
+  const { components, links } = diagram;
   const measure = textMeasurer();
 
   const graph = {
@@ -51,7 +50,7 @@ export async function layoutDiagram(diagram: Diagram): Promise<Map<string, Place
     children: components.map((c) => ({
       id: c.id,
       width: clamp(
-        Math.max(measure(c.name, NAME_FONT), measure(boxMeta(c.kind, c.files), META_FONT)) + BOX_PADDING,
+        Math.max(measure(c.name, NAME_FONT), measure(boxMeta(c), META_FONT)) + BOX_PADDING,
         MIN_WIDTH,
         MAX_WIDTH,
       ),
