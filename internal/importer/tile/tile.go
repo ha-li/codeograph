@@ -121,13 +121,15 @@ func (t *ImportTile) run(do func() (*importer.Repo, error)) (*RepoSummary, error
 	t.current = repo
 	t.mu.Unlock()
 
+	// Hand the new repository on before closing the old one, so whoever
+	// borrows it never holds a closed repository while idle.
+	if t.onImport != nil {
+		t.onImport(repo)
+	}
 	// Best effort: a leftover clone is only wasted disk space, and New
 	// prunes it on the next start.
 	_ = previous.Close()
 
-	if t.onImport != nil {
-		t.onImport(repo)
-	}
 	return Summarize(repo), nil
 }
 

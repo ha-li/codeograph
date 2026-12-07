@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@wailsio/runtime": "3.0.0",
+    "@xyflow/react": "13.0.3",
+    "elkjs": "0.12.2",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },

@@ -13,10 +13,12 @@ interface Props {
   /** The current repository, if one has been imported. */
   repo: RepoSummary | null;
   onImported: (repo: RepoSummary) => void;
+  /** Moves on to the next stage, shown once a repository is imported. */
+  onContinue?: () => void;
 }
 
 /** The Import stage: choose a local folder or a repository URL, then import it. */
-export function ImportPanel({ repo, onImported }: Props) {
+export function ImportPanel({ repo, onImported, onContinue }: Props) {
   const [mode, setMode] = useState<Mode>('url');
   const [folder, setFolder] = useState('');
   const [url, setUrl] = useState('');
@@ -150,6 +152,11 @@ export function ImportPanel({ repo, onImported }: Props) {
       )}
 
       {repo && !running && <RepoSummaryView repo={repo} />}
+      {repo && !running && onContinue && (
+        <div className="import-actions">
+          <button type="button" className="btn-primary" onClick={onContinue}>Continue to Extract</button>
+        </div>
+      )}
     </div>
   );
 }
